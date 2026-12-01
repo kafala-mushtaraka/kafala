@@ -1,0 +1,26 @@
+name: keepalive
+on:
+  schedule:
+    - cron: '23 5 */2 * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ping Supabase REST API
+        run: |
+          curl -sfS -o /dev/null -w "ping status: %{http_code}\n" \
+            -H "apikey: sb_publishable_hTNDgH10EaQFqVCYL-D2Ng_0mKgp-Y1" \
+            -H "Authorization: Bearer sb_publishable_hTNDgH10EaQFqVCYL-D2Ng_0mKgp-Y1" \
+            "https://ekltcdtoyveriajmlwzs.supabase.co/rest/v1/members?select=name&limit=1"
+      - name: Bump timestamp so the schedule stays enabled
+        run: |
+          date -u +"%Y-%m-%d %H:%M UTC" > keepalive.txt
+          git config user.name "keepalive-bot"
+          git config user.email "keepalive-bot@users.noreply.github.com"
+          git add keepalive.txt
+          git commit -m "keepalive ping" || echo "no change"
+          git push
