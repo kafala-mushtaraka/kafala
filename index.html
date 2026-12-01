@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#0e6b4a">
+<title>كفالة مشتركة - متابعة المساعدات الشهرية</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --green:#0e6b4a; --green-soft:#e3f2ec; --red:#b3261e; --red-soft:#fdecea;
+    --blue:#1a5fb4; --blue-soft:#e8f0fb; --amber:#8a6d00; --amber-soft:#fff7dd;
+    --gray:#5f6368; --bg:#f4f6f5; --card:#ffffff; --line:#e3e6e4; --ink:#1b1f1d;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  body{margin:0; font-family:"Segoe UI", Tahoma, Arial, sans-serif; background:var(--bg); color:var(--ink); padding-bottom:90px}
+  header{background:var(--green); color:#fff; padding:14px 16px 10px; position:sticky; top:0; z-index:20; box-shadow:0 2px 8px rgba(0,0,0,.15)}
+  header h1{margin:0; font-size:18px; font-weight:700}
+  header .sub{font-size:12px; opacity:.85; margin-top:2px}
+  body.board header{background:#1b1f1d}
+  .monthnav{display:flex; align-items:center; justify-content:space-between; margin-top:10px}
+  .monthnav button{background:rgba(255,255,255,.18); border:none; color:#fff; font-size:18px; width:36px; height:32px; border-radius:8px; cursor:pointer}
+  .monthnav .cur{font-size:15px; font-weight:600}
+  .wrap{max-width:640px; margin:0 auto; padding:12px}
+  .cards{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px}
+  .card .lbl{font-size:12px; color:var(--gray)}
+  .card .val{font-size:20px; font-weight:700; margin-top:4px}
+  .card .val.green{color:var(--green)} .card .val.red{color:var(--red)}
+  .chips{display:flex; gap:8px; overflow-x:auto; padding:2px 0 10px; }
+  .chip{flex:0 0 auto; border:1px solid var(--line); background:#fff; border-radius:999px; padding:6px 14px; font-size:13px; cursor:pointer; color:var(--ink)}
+  .chip.on{background:var(--green); color:#fff; border-color:var(--green)}
+  body.board .chip.on{background:#1b1f1d; border-color:#1b1f1d}
+  .member{background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-bottom:8px; display:flex; align-items:center; gap:10px}
+  .member .info{flex:1; min-width:0}
+  .member .nm{font-weight:600; font-size:15px}
+  .member .dt{font-size:12px; color:var(--gray); margin-top:3px}
+  .badge{flex:0 0 auto; font-size:12px; font-weight:600; border-radius:999px; padding:4px 10px; white-space:nowrap}
+  .b-paid{background:var(--green-soft); color:var(--green)}
+  .b-unpaid{background:var(--red-soft); color:var(--red)}
+  .b-late{background:var(--amber-soft); color:var(--amber)}
+  .b-adv{background:var(--blue-soft); color:var(--blue)}
+  .b-off{background:#eceeed; color:var(--gray)}
+  .actions{display:flex; gap:8px; margin:14px 0}
+  .btn{flex:1; border:none; border-radius:12px; padding:12px; font-size:14px; font-weight:700; cursor:pointer; font-family:inherit}
+  .btn-p{background:var(--green); color:#fff}
+  .btn-s{background:#fff; color:var(--green); border:1.5px solid var(--green)}
+  .btn-mini{background:var(--green-soft); color:var(--green); border:none; border-radius:8px; padding:6px 10px; font-size:12px; cursor:pointer; font-family:inherit; font-weight:600}
+  .btn-mini.red{background:var(--red-soft); color:var(--red)}
+  .btn-mini.gray{background:#eceeed; color:var(--gray)}
+  section{background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px}
+  section h2{margin:0 0 10px; font-size:15px}
+  .row{display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); font-size:14px; gap:8px}
+  .row:last-child{border-bottom:none}
+  .muted{color:var(--gray); font-size:12px}
+  .overlay{position:fixed; inset:0; background:rgba(0,0,0,.45); display:none; align-items:flex-end; justify-content:center; z-index:50}
+  .overlay.show{display:flex}
+  .sheet{background:#fff; width:100%; max-width:640px; border-radius:16px 16px 0 0; padding:18px; max-height:85vh; overflow-y:auto}
+  .sheet h3{margin:0 0 14px; font-size:16px}
+  label{display:block; font-size:13px; margin:10px 0 4px; color:var(--gray)}
+  input, select, textarea{width:100%; padding:10px; border:1px solid var(--line); border-radius:10px; font-size:15px; font-family:inherit; background:#fff}
+  .hint{font-size:12px; color:var(--gray); margin-top:6px}
+  .sheet .actions{margin-bottom:0}
+  body.board .editonly{display:none !important}
+  body:not(.board) .boardonly{display:none !important}
+  .togglebar{display:flex; justify-content:center; gap:6px; margin:0 0 12px}
+  .togglebar button{border:1px solid var(--line); background:#fff; border-radius:999px; padding:6px 16px; font-size:13px; cursor:pointer; font-family:inherit}
+  .togglebar button.on{background:#1b1f1d; color:#fff; border-color:#1b1f1d}
+  .loginbtn{display:block; margin:18px auto 6px; border:1px solid var(--line); background:#fff; color:var(--gray); border-radius:999px; padding:8px 18px; font-size:13px; cursor:pointer; font-family:inherit}
+  .search{width:100%; padding:10px 14px; border:1px solid var(--line); border-radius:12px; margin-bottom:10px; font-size:14px; font-family:inherit}
+  .tabs{display:flex; gap:6px; margin-bottom:10px}
+  .tabs button{flex:1; border:1px solid var(--line); background:#fff; border-radius:10px; padding:8px; font-size:13px; cursor:pointer; font-family:inherit; color:var(--ink)}
+  .tabs button.on{background:var(--green); color:#fff; border-color:var(--green)}
+  body.board .tabs button.on{background:#1b1f1d; border-color:#1b1f1d}
+  .tblwrap{overflow-x:auto; background:#fff; border:1px solid var(--line); border-radius:12px; -webkit-overflow-scrolling:touch}
+  table.grid{border-collapse:collapse; font-size:12px; min-width:100%}
+  table.grid th, table.grid td{padding:8px 10px; border-bottom:1px solid var(--line); text-align:center; white-space:nowrap}
+  table.grid thead th{background:#f8f9f8; color:var(--gray); font-weight:600; position:sticky; top:0}
+  table.grid th:first-child, table.grid td:first-child{position:sticky; right:0; background:#fff; text-align:right; font-weight:600; box-shadow:-2px 0 0 var(--line); max-width:140px; overflow:hidden; text-overflow:ellipsis}
+  table.grid thead th:first-child{background:#f8f9f8; z-index:2}
+  .c-ok{color:var(--green); font-weight:700} .c-no{color:var(--red); font-weight:700} .c-off{color:var(--gray)} .c-na{color:#c5c9c6}
+  .dline{display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--line); font-size:14px; gap:8px}
+  .dline:last-child{border-bottom:none}
+  .dline .k{color:var(--gray)}
+  .chipm{display:inline-block; background:var(--red-soft); color:var(--red); border-radius:8px; padding:3px 8px; font-size:12px; margin:2px}
+  .chipm.g{background:var(--green-soft); color:var(--green)}
+  .syncbar{font-size:12px; color:var(--gray); text-align:center; margin:2px 0 10px}
+  .err{color:var(--red); font-size:13px; margin-top:8px; display:none}
+  .toast{position:fixed; bottom:20px; right:50%; transform:translateX(50%); background:#1b1f1d; color:#fff; padding:10px 18px; border-radius:999px; font-size:13px; display:none; z-index:99}
+</style>
+</head>
+<body class="board">
+<header>
+  <h1>🤲 كفالة مشتركة</h1>
+  <div class="sub">متابعة المساعدات الشهرية — ٥٬٠٠٠ د.ع لكل اسم</div>
+  <div class="monthnav">
+    <button id="prevM" aria-label="الشهر السابق">›</button>
+    <div class="cur" id="curMonth"></div>
+    <button id="nextM" aria-label="الشهر التالي">‹</button>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="syncbar" id="syncbar"></div>
+
+  <div class="togglebar editonly">
+    <button id="modeAdmin" class="on">وضع الإدارة</button>
+    <button id="modeBoard">معاينة شاشة الأعضاء</button>
+    <button id="btnLogout">خروج</button>
+  </div>
+
+  <div class="cards">
+    <div class="card"><div class="lbl">المبلغ المجموع هذا الشهر</div><div class="val green" id="stCollected">0</div></div>
+    <div class="card"><div class="lbl">المبلغ المتبقي</div><div class="val red" id="stRemain">0</div></div>
+    <div class="card"><div class="lbl">دفعوا</div><div class="val green" id="stPaid">0</div></div>
+    <div class="card"><div class="lbl">ما دفعوا</div><div class="val red" id="stUnpaid">0</div></div>
+  </div>
+
+  <div class="chips" id="chips">
+    <button class="chip on" data-f="all">الكل</button>
+    <button class="chip" data-f="paid">دفع ✓</button>
+    <button class="chip" data-f="unpaid">ما دفع ✗</button>
+    <button class="chip" data-f="late">مطلوب لشهر سابق</button>
+    <button class="chip" data-f="adv">دافع مقدماً</button>
+    <button class="chip editonly" data-f="off">موقوف</button>
+  </div>
+
+  <input id="search" class="search" type="search" placeholder="🔍 ابحث عن اسم...">
+
+  <div class="tabs">
+    <button id="tabList" class="on">قائمة الشهر</button>
+    <button id="tabGrid">جدول الأشهر (مثل الإكسل)</button>
+  </div>
+
+  <div id="memberList"></div>
+  <div class="tblwrap" id="tableWrap" style="display:none"><table class="grid" id="grid"></table></div>
+
+  <div class="actions editonly">
+    <button class="btn btn-p" id="btnPay">+ تسجيل دفعة</button>
+    <button class="btn btn-s" id="btnAdd">+ إضافة اسم</button>
+  </div>
+
+  <section class="editonly">
+    <h2>📤 تصدير ونسخ احتياطي</h2>
+    <div class="actions" style="margin:0">
+      <button class="btn btn-p" id="btnExcel">تصدير تقرير Excel</button>
+      <button class="btn btn-s" id="btnBackup">نسخة احتياطية</button>
+    </div>
+    <div class="actions" style="margin:10px 0 0">
+      <button class="btn btn-s" id="btnRestore">استرجاع نسخة (يرفع للخادم)</button>
+      <input type="file" id="restoreFile" accept=".json" style="display:none">
+    </div>
+  </section>
+
+  <section class="editonly">
+    <h2>🧾 سجل الدفعات</h2>
+    <div id="payLog"></div>
+  </section>
+
+  <button class="loginbtn boardonly" id="btnLoginOpen">دخول المدير 🔒</button>
+</div>
+
+<!-- payment modal -->
+<div class="overlay" id="payModal">
+  <div class="sheet">
+    <h3>تسجيل دفعة</h3>
+    <label>الاسم</label>
+    <select id="pMember"></select>
+    <label>الدفعة عن شهر</label>
+    <input id="pMonth" type="month">
+    <div class="hint">تسمى الدفعة تلقائياً «راتب شهر N / السنة» حسب الشهر اللي تختاره.</div>
+    <label>المبلغ (د.ع)</label>
+    <input id="pAmount" type="number" inputmode="numeric" value="5000" min="0" step="500">
+    <div class="hint">كل ٥٬٠٠٠ تغطي شهر. الزيادة تتوزع تلقائياً على الشهور السابقة المطلوبة ثم الشهور الجاية.</div>
+    <label>التاريخ</label>
+    <input id="pDate" type="date">
+    <label>اسم الدفعة / ملاحظة</label>
+    <input id="pNote" type="text" placeholder="راتب شهر ١٢ / ٢٠٢٦">
+    <div class="actions">
+      <button class="btn btn-p" id="pSave">حفظ</button>
+      <button class="btn btn-s" data-close>إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<!-- member modal -->
+<div class="overlay" id="memModal">
+  <div class="sheet">
+    <h3>إضافة اسم جديد</h3>
+    <label>الاسم</label>
+    <input id="mName" type="text" placeholder="الاسم الكامل">
+    <label>رقم الهاتف (اختياري)</label>
+    <input id="mPhone" type="tel" inputmode="tel" placeholder="07xx xxx xxxx">
+    <label>أول شهر يبدأ بيه</label>
+    <input id="mStart" type="month">
+    <div class="actions">
+      <button class="btn btn-p" id="mSave">حفظ</button>
+      <button class="btn btn-s" data-close>إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<!-- member detail modal -->
+<div class="overlay" id="detModal">
+  <div class="sheet">
+    <h3 id="dName"></h3>
+    <div id="dBody"></div>
+    <div class="actions editonly">
+      <button class="btn btn-p" id="dPay">+ تسجيل دفعة</button>
+      <button class="btn btn-s" data-close>إغلاق</button>
+    </div>
+    <div class="actions boardonly"><button class="btn btn-s" data-close style="flex:1">إغلاق</button></div>
+  </div>
+</div>
+
+<!-- login modal -->
+<div class="overlay" id="loginModal">
+  <div class="sheet">
+    <h3>دخول المدير</h3>
+    <label>البريد الإلكتروني</label>
+    <input id="lEmail" type="email" dir="ltr" style="text-align:left" autocomplete="username">
+    <label>كلمة المرور</label>
+    <input id="lPass" type="password" dir="ltr" style="text-align:left" autocomplete="current-password">
+    <button type="button" id="lForgot" style="background:none;border:none;color:#666;font-size:12.5px;cursor:pointer;text-decoration:underline;padding:2px 0;font-family:inherit">نسيت كلمة المرور؟</button>
+    <div class="err" id="lErr"></div>
+    <div class="actions">
+      <button class="btn btn-p" id="lGo">دخول</button>
+      <button class="btn btn-s" data-close>إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<!-- reset password modal -->
+<div class="overlay" id="resetModal">
+  <div class="sheet">
+    <h3>تعيين كلمة مرور جديدة</h3>
+    <p class="muted" style="margin:0 0 8px">اكتب كلمة المرور الجديدة لحساب المدير.</p>
+    <label>كلمة المرور الجديدة</label>
+    <input id="rPass1" type="password" dir="ltr" style="text-align:left" autocomplete="new-password">
+    <label>تأكيد كلمة المرور</label>
+    <input id="rPass2" type="password" dir="ltr" style="text-align:left" autocomplete="new-password">
+    <div class="err" id="rErr"></div>
+    <div class="actions">
+      <button class="btn btn-p" id="rGo">حفظ</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+"use strict";
+var SUPABASE_URL = "https://ekltcdtoyveriajmlwzs.supabase.co";
+var SUPABASE_ANON_KEY = "sb_publishable_hTNDgH10EaQFqVCYL-D2Ng_0mKgp-Y1";
+var FEE = 5000;
+var CACHE = "kafala_cache_v1";
+
+var AR_MONTHS = ["كانون الثاني","شباط","آذار","نيسان","أيار","حزيران","تموز","آب","أيلول","تشرين الأول","تشرين الثاني","كانون الأول"];
+
+function pad(n){ return (n<10?"0":"")+n; }
+function mkOf(y,m){ return y+"-"+pad(m); }
+function curMK(){ var d=new Date(); return mkOf(d.getFullYear(), d.getMonth()+1); }
+function parseMK(mk){ var p=mk.split("-"); return {y:+p[0], m:+p[1]}; }
+function nextMK(mk){ var p=parseMK(mk); p.m++; if(p.m>12){p.m=1;p.y++;} return mkOf(p.y,p.m); }
+function prevMK(mk){ var p=parseMK(mk); p.m--; if(p.m<1){p.m=12;p.y--;} return mkOf(p.y,p.m); }
+function cmpMK(a,b){ return a<b?-1:(a>b?1:0); }
+function mkLabel(mk){ var p=parseMK(mk); return AR_MONTHS[p.m-1]+" "+p.y; }
+function fmt(n){ return n.toLocaleString("en-US")+" د.ع"; }
+function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
+function toAr(n){ return (""+n).replace(/\d/g, function(d){ return "٠١٢٣٤٥٦٧٨٩"[+d]; }); }
+function esc(s){ return (""+s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+
+/* ---------- data layer ---------- */
+var sb = (typeof supabase !== "undefined") ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+var DB = {members:[], payments:[]};
+var isAdmin = false;
+
+function mapM(r){ return {id:r.id, name:r.name, phone:r.phone||"", startMonth:r.start_month, stopMonth:r.stop_month||null}; }
+function mapP(r){ return {id:r.id, memberId:r.member_id, amount:r.amount, date:r.date, note:r.note||""}; }
+function rowM(m){ return {id:m.id, name:m.name, phone:m.phone||"", start_month:m.startMonth, stop_month:m.stopMonth}; }
+function rowP(p){ return {id:p.id, member_id:p.memberId, amount:p.amount, date:p.date, note:p.note||""}; }
+
+function cache(){ try{ localStorage.setItem(CACHE, JSON.stringify(DB)); }catch(e){} }
+function loadCache(){
+  try{ var d=JSON.parse(localStorage.getItem(CACHE)); if(d && d.members) DB=d; }catch(e){}
+}
+function syncMsg(t){ document.getElementById("syncbar").textContent=t||""; }
+
+function remoteFetch(){
+  if(!sb) return Promise.reject(new Error("no client"));
+  syncMsg("جاري التحديث...");
+  return Promise.all([sb.from("members").select("*"), sb.from("payments").select("*")]).then(function(rs){
+    if(rs[0].error) throw rs[0].error;
+    if(rs[1].error) throw rs[1].error;
+    DB = {members: rs[0].data.map(mapM), payments: rs[1].data.map(mapP)};
+    cache(); render();
+    syncMsg("آخر تحديث: "+new Date().toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"}));
+  }).catch(function(){
+    syncMsg("ماكو اتصال بالخادم — معروضة آخر نسخة محفوظة");
+  });
+}
+
+/* write helpers: update server first, then local */
+function wInsert(table, row, local, done){
+  if(!isAdmin || !sb) return;
+  sb.from(table).insert(row).then(function(r){
+    if(r.error){ toast("ما انحفظ: "+(r.error.message||"خطأ")); return; }
+    local(); cache(); render(); done && done();
+  });
+}
+function wUpdate(table, id, patch, local, done){
+  if(!isAdmin || !sb) return;
+  sb.from(table).update(patch).eq("id", id).then(function(r){
+    if(r.error){ toast("ما انحفظ: "+(r.error.message||"خطأ")); return; }
+    local(); cache(); render(); done && done();
+  });
+}
+function wDelete(table, id, local, done){
+  if(!isAdmin || !sb) return;
+  sb.from(table).delete().eq("id", id).then(function(r){
+    if(r.error){ toast("ما انحذف: "+(r.error.message||"خطأ")); return; }
+    local(); cache(); render(); done && done();
+  });
+}
+
+/* ---------- engine ---------- */
+function obligationMonths(mem, uptoMK){
+  var out=[], mk=mem.startMonth, guard=0;
+  while(cmpMK(mk, uptoMK)<=0 && guard<600){
+    if(!mem.stopMonth || cmpMK(mk, mem.stopMonth)<0) out.push(mk);
+    mk = nextMK(mk); guard++;
+  }
+  return out;
+}
+function totalPaid(mem){
+  var s=0; DB.payments.forEach(function(p){ if(p.memberId===mem.id) s+=p.amount; });
+  return s;
+}
+function analyze(mem, uptoMK){
+  var paid = totalPaid(mem);
+  var coverN = Math.floor(paid/FEE);
+  var credit = paid - coverN*FEE;
+  var obs = obligationMonths(mem, uptoMK);
+  var covered = {};
+  var i;
+  for(i=0;i<Math.min(coverN, obs.length);i++) covered[obs[i]]=true;
+  var advanceCount = Math.max(0, coverN - obs.length);
+  var owedPast = 0;
+  obs.forEach(function(mk){ if(!covered[mk]) owedPast++; });
+  var advThrough = null;
+  if(advanceCount>0){
+    var last = obs.length? obs[obs.length-1] : uptoMK;
+    var mk = last;
+    for(i=0;i<advanceCount;i++) mk = nextMK(mk);
+    advThrough = mk;
+  }
+  return {covered:covered, credit:credit, advanceCount:advanceCount, advThrough:advThrough, owedPast:owedPast, obs:obs};
+}
+function isActiveIn(mem, mk){
+  if(cmpMK(mk, mem.startMonth)<0) return false;
+  if(mem.stopMonth && cmpMK(mk, mem.stopMonth)>=0) return false;
+  return true;
+}
+function memberStatus(mem, mk){
+  if(mem.stopMonth && cmpMK(mk, mem.stopMonth)>=0) return "off";
+  if(cmpMK(mk, mem.startMonth)<0) return "notyet";
+  var a = analyze(mem, mk);
+  if(a.covered[mk]) return "paid";
+  return "unpaid";
+}
+
+/* ---------- render ---------- */
+var $ = function(id){ return document.getElementById(id); };
+var state = { month: curMK(), filter:"all", view:"list", search:"" };
+
+function render(){
+  var mk = state.month, now = curMK();
+  $("curMonth").textContent = mkLabel(mk) + (mk===now?" (الحالي)":"");
+
+  var actives = DB.members.filter(function(m){ return isActiveIn(m, mk); });
+  var expected = actives.length*FEE, collected=0, paidN=0, unpaidN=0;
+  actives.forEach(function(m){
+    var a = analyze(m, mk);
+    if(a.covered[mk]){ collected+=FEE; paidN++; } else unpaidN++;
+  });
+  $("stCollected").textContent = fmt(collected);
+  $("stRemain").textContent = fmt(Math.max(0, expected-collected));
+  $("stPaid").textContent = paidN;
+  $("stUnpaid").textContent = unpaidN;
+
+  var counts={all:0,paid:0,unpaid:0,late:0,adv:0,off:0};
+  DB.members.forEach(function(m){
+    var st = memberStatus(m, mk);
+    var a = analyze(m, now);
+    if(st==="off"){ counts.off++; counts.all++; return; }
+    if(st==="notyet") return;
+    counts.all++;
+    if(st==="paid") counts.paid++; else counts.unpaid++;
+    if(a.owedPast>0) counts.late++;
+    if(a.advanceCount>0) counts.adv++;
+  });
+  document.querySelectorAll("#chips .chip").forEach(function(c){
+    var f=c.getAttribute("data-f");
+    var base=c.getAttribute("data-base")||c.textContent;
+    c.setAttribute("data-base", base.replace(/ \d+$/,""));
+    c.textContent = c.getAttribute("data-base")+" "+(counts[f]||0);
+  });
+
+  var q=state.search.trim();
+  var list = $("memberList"); list.innerHTML="";
+  var rows = DB.members.filter(function(m){
+    if(q && m.name.indexOf(q)<0) return false;
+    var st = memberStatus(m, mk);
+    var a = analyze(m, now);
+    switch(state.filter){
+      case "paid": return st==="paid";
+      case "unpaid": return st==="unpaid";
+      case "late": return st!=="off" && st!=="notyet" && a.owedPast>0;
+      case "adv": return st!=="off" && a.advanceCount>0;
+      case "off": return st==="off";
+      default: return st!=="notyet";
+    }
+  });
+  if(!rows.length){
+    list.innerHTML = '<div class="muted" style="text-align:center;padding:24px">لا توجد أسماء هنا.'+(DB.members.length? "" : (isAdmin? " ابدأ بإضافة اسم." : ""))+'</div>';
+  }
+  rows.forEach(function(m){
+    var st = memberStatus(m, mk);
+    var a = analyze(m, now);
+    var badge="", detail="";
+    if(st==="off"){ badge='<span class="badge b-off">موقوف</span>'; detail="توقف من "+mkLabel(m.stopMonth); }
+    else if(st==="paid"){ badge='<span class="badge b-paid">دفع ✓</span>'; }
+    else { badge='<span class="badge b-unpaid">ما دفع ✗</span>'; }
+    if(st!=="off"){
+      var parts=[];
+      if(a.owedPast>0) parts.push('<span class="badge b-late">عليه '+a.owedPast+(a.owedPast===1?" شهر":" شهور")+'</span>');
+      if(a.advanceCount>0) parts.push('<span class="badge b-adv">مسدد حتى '+mkLabel(a.advThrough)+'</span>');
+      if(a.credit>0) parts.push('<span class="muted">رصيد '+fmt(a.credit)+'</span>');
+      detail = parts.join(" ");
+    }
+    var div=document.createElement("div");
+    div.className="member";
+    div.innerHTML='<div class="info" data-detail="'+m.id+'" style="cursor:pointer"><div class="nm"></div><div class="dt">'+detail+'</div></div>'+badge+
+      '<span class="editonly" style="display:flex;gap:6px">'+
+      '<button class="btn-mini" data-pay="'+m.id+'">دفعة</button>'+
+      (st==="off"
+        ? '<button class="btn-mini gray" data-resume="'+m.id+'">إرجاع</button>'
+        : '<button class="btn-mini red" data-stop="'+m.id+'">إيقاف</button>')+
+      '</span>';
+    div.querySelector(".nm").textContent = m.name;
+    list.appendChild(div);
+  });
+
+  renderTable();
+
+  var log=$("payLog");
+  var ps=DB.payments.slice().sort(function(a,b){ return a.date<b.date?1:(a.date>b.date?-1:1); }).slice(0,15);
+  if(!ps.length){ log.innerHTML='<div class="muted">لا توجد دفعات مسجلة بعد.</div>'; }
+  else{
+    log.innerHTML="";
+    ps.forEach(function(p){
+      var m=DB.members.filter(function(x){return x.id===p.memberId;})[0];
+      var r=document.createElement("div");
+      r.className="row";
+      r.innerHTML='<span><b></b> · '+fmt(p.amount)+(p.note?' · <span class="muted">'+esc(p.note)+'</span>':'')+'<br><span class="muted">'+p.date+'</span></span>'+
+        '<button class="btn-mini red" data-delpay="'+p.id+'">حذف</button>';
+      r.querySelector("b").textContent=m?m.name:"(محذوف)";
+      log.appendChild(r);
+    });
+  }
+}
+
+/* ---------- grid table ---------- */
+function renderTable(){
+  var wrap=$("tableWrap"), grid=$("grid");
+  if(state.view!=="table"){ wrap.style.display="none"; return; }
+  wrap.style.display="";
+  var now=curMK();
+  var allMonths=[];
+  DB.members.forEach(function(m){
+    var mk=m.startMonth, guard=0;
+    while(cmpMK(mk,now)<=0 && guard<600){ if(allMonths.indexOf(mk)<0) allMonths.push(mk); mk=nextMK(mk); guard++; }
+  });
+  allMonths.sort();
+  var html="<thead><tr><th>الاسم</th>";
+  allMonths.forEach(function(mk){ var p=parseMK(mk); html+="<th>"+toAr(p.m)+"/"+p.y+"</th>"; });
+  html+="<th>المجموع</th></tr></thead><tbody>";
+  var q=state.search.trim();
+  var rows=DB.members.filter(function(m){ return !q || m.name.indexOf(q)>=0; });
+  if(!rows.length){
+    html+='<tr><td colspan="'+(allMonths.length+2)+'" class="muted" style="text-align:center;padding:18px">لا توجد أسماء</td></tr></tbody>';
+    grid.innerHTML=html; return;
+  }
+  rows.forEach(function(m){
+    var a=analyze(m, now);
+    var paidN=0;
+    html+='<tr><td class="nmcell"></td>';
+    allMonths.forEach(function(mk){
+      if(!isActiveIn(m,mk)){
+        html += (m.stopMonth && cmpMK(mk,m.stopMonth)>=0 && cmpMK(mk,m.startMonth)>=0) ? '<td class="c-off">موقوف</td>' : '<td class="c-na">—</td>';
+      }else if(a.covered[mk]){ html+='<td class="c-ok">✓</td>'; paidN++; }
+      else html+='<td class="c-no">✗</td>';
+    });
+    html+='<td><b>'+paidN+'</b></td></tr>';
+  });
+  html+='<tr style="background:#f8f9f8;font-weight:700"><td>المجموع</td>';
+  allMonths.forEach(function(mk){
+    var c=0; DB.members.forEach(function(m){ var a=analyze(m, mk); if(isActiveIn(m,mk)&&a.covered[mk]) c+=FEE; });
+    html+='<td>'+(c? c.toLocaleString("en-US") : '')+'</td>';
+  });
+  html+='<td></td></tr></tbody>';
+  grid.innerHTML=html;
+  var cells=grid.querySelectorAll("tbody td.nmcell");
+  for(var i=0;i<rows.length;i++){ if(cells[i]) cells[i].textContent=rows[i].name; }
+}
+
+function setView(v){
+  state.view=v;
+  $("tabList").classList.toggle("on", v==="list");
+  $("tabGrid").classList.toggle("on", v==="table");
+  $("memberList").style.display = v==="list" ? "" : "none";
+  $("chips").style.display = v==="list" ? "" : "none";
+  render();
+}
+$("tabList").addEventListener("click", function(){ setView("list"); });
+$("tabGrid").addEventListener("click", function(){ setView("table"); });
+$("search").addEventListener("input", function(e){ state.search=e.target.value; render(); });
+
+/* ---------- member detail ---------- */
+var detailId=null;
+function openDetail(id){
+  var m=DB.members.filter(function(x){return x.id===id;})[0];
+  if(!m) return;
+  detailId=id;
+  var now=curMK(), a=analyze(m, now);
+  var st=memberStatus(m, now);
+  var stTxt = st==="off" ? "موقوف من "+mkLabel(m.stopMonth) : (st==="paid" ? "دفع هذا الشهر ✓" : "ما دفع هذا الشهر ✗");
+  var html='<div class="dline"><span class="k">الحالة</span><span><b>'+stTxt+'</b></span></div>';
+  if(m.phone) html+='<div class="dline"><span class="k">الهاتف</span><span dir="ltr">'+esc(m.phone)+'</span></div>';
+  html+='<div class="dline"><span class="k">يبدأ من</span><span>'+mkLabel(m.startMonth)+'</span></div>';
+  html+='<div class="dline"><span class="k">مجموع المدفوعات</span><span><b>'+fmt(totalPaid(m))+'</b></span></div>';
+  if(a.advanceCount>0) html+='<div class="dline"><span class="k">دافع مقدماً</span><span class="badge b-adv">مسدد حتى '+mkLabel(a.advThrough)+'</span></div>';
+  if(a.credit>0) html+='<div class="dline"><span class="k">رصيد زائد</span><span>'+fmt(a.credit)+'</span></div>';
+  var owed=a.obs.filter(function(mk){ return !a.covered[mk]; });
+  if(owed.length) html+='<div style="margin-top:10px"><div class="k muted" style="margin-bottom:4px">شهور مطلوبة ('+owed.length+')</div>'+owed.map(function(mk){return '<span class="chipm">'+mkLabel(mk)+'</span>';}).join("")+'</div>';
+  var myPays=DB.payments.filter(function(p){return p.memberId===m.id;}).sort(function(x,y){return x.date<y.date?1:-1;});
+  if(myPays.length){
+    html+='<div style="margin-top:12px"><div class="k muted" style="margin-bottom:4px">دفعاته ('+myPays.length+')</div>';
+    myPays.slice(0,10).forEach(function(p){
+      html+='<div class="dline"><span>'+fmt(p.amount)+(p.note?' · <span class="muted">'+esc(p.note)+'</span>':'')+'</span><span class="muted">'+p.date+'</span></div>';
+    });
+    html+='</div>';
+  }
+  $("dName").textContent=m.name;
+  $("dBody").innerHTML=html;
+  openModal("detModal");
+}
+$("dPay").addEventListener("click", function(){ closeModals(); if(detailId) openPay(detailId); });
+
+/* ---------- modals ---------- */
+function openModal(id){ $(id).classList.add("show"); }
+function closeModals(){ document.querySelectorAll(".overlay").forEach(function(o){o.classList.remove("show");}); }
+document.querySelectorAll("[data-close]").forEach(function(b){ b.addEventListener("click", closeModals); });
+document.querySelectorAll(".overlay").forEach(function(o){ o.addEventListener("click", function(e){ if(e.target===o) closeModals(); }); });
+
+var lastAutoNote="";
+function autoNote(force){
+  var mk=$("pMonth").value;
+  if(!mk) return;
+  var p=parseMK(mk);
+  var auto="راتب شهر "+toAr(p.m)+" / "+toAr(p.y);
+  if(force || !$("pNote").value || $("pNote").value===lastAutoNote) $("pNote").value=auto;
+  lastAutoNote=auto;
+}
+$("pMonth").addEventListener("change", function(){ autoNote(false); });
+
+function openPay(preselect){
+  var sel=$("pMember"); sel.innerHTML="";
+  var act=DB.members.filter(function(m){ return isActiveIn(m, curMK()); });
+  if(!act.length){ toast("أضف اسماً أولاً"); return; }
+  act.forEach(function(m){ var o=document.createElement("option"); o.value=m.id; o.textContent=m.name; sel.appendChild(o); });
+  if(preselect) sel.value=preselect;
+  $("pAmount").value=FEE;
+  $("pDate").value=new Date().toISOString().slice(0,10);
+  $("pMonth").value=state.month;
+  $("pNote").value=""; lastAutoNote="";
+  autoNote(true);
+  openModal("payModal");
+}
+
+$("btnPay").addEventListener("click", function(){ openPay(); });
+$("btnAdd").addEventListener("click", function(){
+  $("mName").value=""; $("mPhone").value="";
+  $("mStart").value=curMK();
+  openModal("memModal");
+});
+
+$("pSave").addEventListener("click", function(){
+  var amt=Math.round(+$("pAmount").value||0);
+  if(amt<=0){ toast("المبلغ غير صحيح"); return; }
+  var p={id:uid(), memberId:$("pMember").value, amount:amt, date:$("pDate").value||new Date().toISOString().slice(0,10), note:$("pNote").value.trim()};
+  wInsert("payments", rowP(p), function(){ DB.payments.push(p); }, function(){ closeModals(); toast("انحفظت الدفعة ✓"); });
+});
+
+$("mSave").addEventListener("click", function(){
+  var nm=$("mName").value.trim();
+  if(!nm){ toast("اكتب الاسم"); return; }
+  var m={id:uid(), name:nm, phone:$("mPhone").value.trim(), startMonth:$("mStart").value||curMK(), stopMonth:null};
+  wInsert("members", rowM(m), function(){ DB.members.push(m); }, function(){ closeModals(); toast("انضاف الاسم ✓"); });
+});
+
+$("memberList").addEventListener("click", function(e){
+  var t=e.target;
+  if(t.hasAttribute("data-pay")) openPay(t.getAttribute("data-pay"));
+  else if(t.hasAttribute("data-stop")){
+    var id=t.getAttribute("data-stop");
+    var m=DB.members.filter(function(x){return x.id===id;})[0];
+    if(m && confirm("إيقاف «"+m.name+"»؟ يبقى سجله محفوظ وما يُطالب بالشهور الجاية.")){
+      var stop=curMK();
+      wUpdate("members", id, {stop_month:stop}, function(){ m.stopMonth=stop; }, function(){ toast("توقف الاسم"); });
+    }
+  }
+  else if(t.hasAttribute("data-resume")){
+    var id2=t.getAttribute("data-resume");
+    var m2=DB.members.filter(function(x){return x.id===id2;})[0];
+    if(m2){
+      wUpdate("members", id2, {stop_month:null}, function(){ m2.stopMonth=null; }, function(){ toast("رجع الاسم للقائمة ✓"); });
+    }
+  }
+  else if(t.hasAttribute("data-detail") || (t.closest && t.closest("[data-detail]"))){
+    var el=t.hasAttribute("data-detail")? t : t.closest("[data-detail]");
+    openDetail(el.getAttribute("data-detail"));
+  }
+});
+$("payLog").addEventListener("click", function(e){
+  var t=e.target;
+  if(t.hasAttribute("data-delpay")){
+    var id=t.getAttribute("data-delpay");
+    if(confirm("حذف هاي الدفعة؟")){
+      wDelete("payments", id, function(){
+        DB.payments=DB.payments.filter(function(p){return p.id!==id;});
+      }, function(){ toast("انحذفت"); });
+    }
+  }
+});
+
+/* month nav */
+$("prevM").addEventListener("click", function(){ state.month=prevMK(state.month); render(); });
+$("nextM").addEventListener("click", function(){ state.month=nextMK(state.month); render(); });
+
+/* chips */
+document.querySelectorAll("#chips .chip").forEach(function(c){
+  c.addEventListener("click", function(){
+    document.querySelectorAll("#chips .chip").forEach(function(x){x.classList.remove("on");});
+    c.classList.add("on"); state.filter=c.getAttribute("data-f"); render();
+  });
+});
+
+/* ---------- admin / board mode ---------- */
+var uiMode="admin"; // admin's preferred sub-view
+function applyMode(){
+  var board = !isAdmin || uiMode==="board";
+  document.body.classList.toggle("board", board);
+  $("modeAdmin").classList.toggle("on", !board);
+  $("modeBoard").classList.toggle("on", board);
+}
+$("modeAdmin").addEventListener("click", function(){ uiMode="admin"; applyMode(); });
+$("modeBoard").addEventListener("click", function(){ uiMode="board"; applyMode(); });
+
+$("btnLoginOpen").addEventListener("click", function(){
+  $("lErr").style.display="none"; $("lPass").value="";
+  openModal("loginModal");
+});
+$("lGo").addEventListener("click", function(){
+  if(!sb){ return; }
+  var em=$("lEmail").value.trim(), pw=$("lPass").value;
+  if(!em || !pw){ return; }
+  $("lGo").textContent="..."; 
+  sb.auth.signInWithPassword({email:em, password:pw}).then(function(r){
+    $("lGo").textContent="دخول";
+    if(r.error){
+      $("lErr").textContent="البريد أو كلمة المرور غير صحيحة";
+      $("lErr").style.display="block";
+      return;
+    }
+    closeModals(); toast("أهلاً بيك 👋");
+  });
+});
+$("lForgot").addEventListener("click", function(){
+  if(!sb){ return; }
+  var em=$("lEmail").value.trim();
+  if(!em){
+    $("lErr").textContent="اكتب بريدك الإلكتروني أولاً";
+    $("lErr").style.display="block";
+    return;
+  }
+  $("lForgot").textContent="...";
+  sb.auth.resetPasswordForEmail(em, {redirectTo: location.origin + location.pathname}).then(function(r){
+    $("lForgot").textContent="نسيت كلمة المرور؟";
+    $("lErr").style.color="#2e7d32";
+    $("lErr").textContent="إذا كان البريد مسجل، راح يوصله رابط لتعيين كلمة مرور جديدة.";
+    $("lErr").style.display="block";
+  });
+});
+$("rGo").addEventListener("click", function(){
+  if(!sb){ return; }
+  var p1=$("rPass1").value, p2=$("rPass2").value;
+  $("rErr").style.color="";
+  if(p1.length<8){ $("rErr").textContent="كلمة المرور لازم ٨ أحرف أو أكثر"; $("rErr").style.display="block"; return; }
+  if(p1!==p2){ $("rErr").textContent="كلمتا المرور غير متطابقتين"; $("rErr").style.display="block"; return; }
+  $("rGo").textContent="...";
+  sb.auth.updateUser({password:p1}).then(function(r){
+    $("rGo").textContent="حفظ";
+    if(r.error){ $("rErr").textContent="ما صار الحفظ، جرّب مرة ثانية"; $("rErr").style.display="block"; return; }
+    if(history.replaceState) history.replaceState(null,"",location.pathname);
+    closeModals(); toast("تم تعيين كلمة المرور ✅");
+    refreshAuth();
+  });
+});
+$("btnLogout").addEventListener("click", function(){
+  if(sb) sb.auth.signOut();
+});
+
+function refreshAuth(){
+  if(!sb) return Promise.resolve();
+  return sb.auth.getSession().then(function(r){
+    isAdmin = !!(r.data && r.data.session);
+    if(window.__DEMO_ADMIN) isAdmin=true;
+    applyMode();
+  });
+}
+if(sb) sb.auth.onAuthStateChange(function(event){
+  if(event==="PASSWORD_RECOVERY"){
+    $("rErr").style.display="none"; $("rPass1").value=""; $("rPass2").value="";
+    openModal("resetModal");
+  }
+  refreshAuth();
+});
+
+/* ---------- excel export ---------- */
+$("btnExcel").addEventListener("click", function(){
+  var now=curMK();
+  var allMonths=[];
+  DB.members.forEach(function(m){
+    var mk=m.startMonth, guard=0;
+    while(cmpMK(mk,now)<=0 && guard<600){ if(allMonths.indexOf(mk)<0) allMonths.push(mk); mk=nextMK(mk); guard++; }
+  });
+  allMonths.sort();
+
+  var rows=[["الاسم","الحالة","عليه (شهور)","دافع مقدماً حتى","الرصيد"].concat(allMonths.map(mkLabel))];
+  DB.members.forEach(function(m){
+    var a=analyze(m, now);
+    var row=[m.name, m.stopMonth?("موقوف من "+mkLabel(m.stopMonth)):"فعّال",
+      a.owedPast||"", a.advThrough?mkLabel(a.advThrough):"", a.credit||""];
+    allMonths.forEach(function(mk){
+      if(!isActiveIn(m,mk)) row.push(m.stopMonth && cmpMK(mk,m.stopMonth)>=0 ? "موقوف":"—");
+      else row.push(a.covered[mk]?"✓":"✗");
+    });
+    rows.push(row);
+  });
+  var tot=["المجموع","","","",""];
+  allMonths.forEach(function(mk){
+    var c=0; DB.members.forEach(function(m){ var a=analyze(m, mk); if(isActiveIn(m,mk)&&a.covered[mk]) c+=FEE; });
+    tot.push(c);
+  });
+  rows.push(tot);
+
+  var payRows=[["التاريخ","الاسم","المبلغ (د.ع)","ملاحظة"]];
+  DB.payments.slice().sort(function(a,b){return a.date<b.date?-1:1;}).forEach(function(p){
+    var m=DB.members.filter(function(x){return x.id===p.memberId;})[0];
+    payRows.push([p.date, m?m.name:"(محذوف)", p.amount, p.note||""]);
+  });
+
+  var fname="تقرير-كفالة-مشتركة-"+now;
+  if(typeof XLSX!=="undefined"){
+    var wb=XLSX.utils.book_new();
+    var ws1=XLSX.utils.aoa_to_sheet(rows); ws1["!cols"]=[{wch:22},{wch:14},{wch:12},{wch:16},{wch:10}].concat(allMonths.map(function(){return {wch:13};}));
+    XLSX.utils.book_append_sheet(wb, ws1, "الأشهر");
+    var ws2=XLSX.utils.aoa_to_sheet(payRows); ws2["!cols"]=[{wch:12},{wch:22},{wch:12},{wch:30}];
+    XLSX.utils.book_append_sheet(wb, ws2, "الدفعات");
+    XLSX.writeFile(wb, fname+".xlsx");
+    toast("نزل تقرير Excel ✓");
+  }else{
+    var csv="\ufeff"+rows.concat([[]],payRows).map(function(r){return r.map(function(c){return '"'+((""+c).replace(/"/g,'""'))+'"';}).join(",");}).join("\n");
+    var blob=new Blob([csv],{type:"text/csv;charset=utf-8"});
+    var aEl=document.createElement("a"); aEl.href=URL.createObjectURL(blob); aEl.download=fname+".csv"; aEl.click();
+    toast("نزل تقرير CSV (يفتح بالإكسل) ✓");
+  }
+});
+
+/* ---------- backup / restore ---------- */
+$("btnBackup").addEventListener("click", function(){
+  var blob=new Blob([JSON.stringify(DB,null,2)],{type:"application/json"});
+  var a=document.createElement("a"); a.href=URL.createObjectURL(blob);
+  a.download="نسخة-احتياطية-كفالة-مشتركة-"+curMK()+".json"; a.click();
+  toast("نزلت النسخة الاحتياطية ✓");
+});
+$("btnRestore").addEventListener("click", function(){ $("restoreFile").click(); });
+$("restoreFile").addEventListener("change", function(e){
+  var f=e.target.files[0]; if(!f) return;
+  var r=new FileReader();
+  r.onload=function(){
+    try{
+      var d=JSON.parse(r.result);
+      if(!(d && Array.isArray(d.members) && Array.isArray(d.payments))){ toast("الملف غير صالح"); return; }
+      if(!isAdmin || !sb){ toast("الاسترجاع يحتاج دخول المدير"); return; }
+      Promise.all([
+        sb.from("members").upsert(d.members.map(rowM)),
+        sb.from("payments").upsert(d.payments.map(rowP))
+      ]).then(function(rs){
+        if(rs[0].error||rs[1].error){ toast("صار خطأ بالرفع"); return; }
+        DB=d; cache(); render(); toast("انرجعت النسخة وانرفعت للخادم ✓");
+      });
+    }catch(err){ toast("الملف غير صالح"); }
+  };
+  r.readAsText(f);
+});
+
+/* ---------- misc ---------- */
+function toast(msg){
+  var t=$("toast"); t.textContent=msg; t.style.display="block";
+  setTimeout(function(){ t.style.display="none"; }, 2200);
+}
+
+/* init */
+loadCache();
+render();
+refreshAuth().then(function(){
+  if(window.__DEMO_ADMIN){ isAdmin=true; applyMode(); render(); }
+});
+remoteFetch();
+document.addEventListener("visibilitychange", function(){ if(!document.hidden) remoteFetch(); });
+
+/* deep links (demo/testing): #table, #detail-<id>, #pay-<id>, #login */
+(function(){
+  var h=location.hash||"";
+  if(h==="#table") setView("table");
+  else if(h.indexOf("#detail-")===0) openDetail(h.slice(8));
+  else if(h.indexOf("#pay-")===0) openPay(h.slice(5));
+  else if(h==="#login") openModal("loginModal");
+})();
+})();
+</script>
+</body>
+</html>
