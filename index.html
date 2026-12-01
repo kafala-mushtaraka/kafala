@@ -2,6 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
+<!-- v2 2026-12-02: payments pinned to the chosen month; loud offline writes -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -281,9 +282,9 @@ var DB = {members:[], payments:[]};
 var isAdmin = false;
 
 function mapM(r){ return {id:r.id, name:r.name, phone:r.phone||"", startMonth:r.start_month, stopMonth:r.stop_month||null}; }
-function mapP(r){ return {id:r.id, memberId:r.member_id, amount:r.amount, date:r.date, note:r.note||""}; }
+function mapP(r){ return {id:r.id, memberId:r.member_id, amount:r.amount, date:r.date, month:r.month||(r.date||"").slice(0,7), note:r.note||""}; }
 function rowM(m){ return {id:m.id, name:m.name, phone:m.phone||"", start_month:m.startMonth, stop_month:m.stopMonth}; }
-function rowP(p){ return {id:p.id, member_id:p.memberId, amount:p.amount, date:p.date, note:p.note||""}; }
+function rowP(p){ return {id:p.id, member_id:p.memberId, amount:p.amount, date:p.date, month:p.month, note:p.note||""}; }
 
 function cache(){ try{ localStorage.setItem(CACHE, JSON.stringify(DB)); }catch(e){} }
 function loadCache(){
@@ -306,26 +307,28 @@ function remoteFetch(){
 }
 
 /* write helpers: update server first, then local */
+function wFailErr(r, verb){ toast(verb+" ما انحفظ بالخادم: "+(r.error.message||"خطأ")); syncMsg("آخر تغيير ما انحفظ بالخادم"); }
+function wFailNet(){ toast("ماكو اتصال بالخادم — التغيير ما انحفظ، جرّب لما يرجع الاتصال"); syncMsg("ماكو اتصال بالخادم — آخر تغيير ما انحفظ"); }
 function wInsert(table, row, local, done){
   if(!isAdmin || !sb) return;
   sb.from(table).insert(row).then(function(r){
-    if(r.error){ toast("ما انحفظ: "+(r.error.message||"خطأ")); return; }
-    local(); cache(); render(); done && done();
-  });
+    if(r.error){ wFailErr(r,"الحفظ"); return; }
+    local(); cache(); render(); done && done(); remoteFetch();
+  }).catch(wFailNet);
 }
 function wUpdate(table, id, patch, local, done){
   if(!isAdmin || !sb) return;
   sb.from(table).update(patch).eq("id", id).then(function(r){
-    if(r.error){ toast("ما انحفظ: "+(r.error.message||"خطأ")); return; }
-    local(); cache(); render(); done && done();
-  });
+    if(r.error){ wFailErr(r,"الحفظ"); return; }
+    local(); cache(); render(); done && done(); remoteFetch();
+  }).catch(wFailNet);
 }
 function wDelete(table, id, local, done){
   if(!isAdmin || !sb) return;
   sb.from(table).delete().eq("id", id).then(function(r){
-    if(r.error){ toast("ما انحذف: "+(r.error.message||"خطأ")); return; }
-    local(); cache(); render(); done && done();
-  });
+    if(r.error){ wFailErr(r,"الحذف"); return; }
+    local(); cache(); render(); done && done(); remoteFetch();
+  }).catch(wFailNet);
 }
 
 /* ---------- engine ---------- */
@@ -342,23 +345,28 @@ function totalPaid(mem){
   return s;
 }
 function analyze(mem, uptoMK){
-  var paid = totalPaid(mem);
-  var coverN = Math.floor(paid/FEE);
-  var credit = paid - coverN*FEE;
   var obs = obligationMonths(mem, uptoMK);
-  var covered = {};
-  var i;
-  for(i=0;i<Math.min(coverN, obs.length);i++) covered[obs[i]]=true;
-  var advanceCount = Math.max(0, coverN - obs.length);
+  var paidByM = {};
+  DB.payments.forEach(function(p){
+    if(p.memberId!==mem.id) return;
+    var mk = p.month || (p.date||"").slice(0,7);
+    if(mk) paidByM[mk] = (paidByM[mk]||0) + p.amount;
+  });
+  var uni = obs.slice();
+  Object.keys(paidByM).forEach(function(mk){ if(uni.indexOf(mk)<0) uni.push(mk); });
+  uni.sort(cmpMK);
+  var covered = {}, pool = 0, i, mk;
+  for(i=0;i<uni.length;i++){
+    pool += paidByM[uni[i]]||0;
+    if(pool >= FEE){ covered[uni[i]]=true; pool -= FEE; }
+  }
+  mk = uni.length? uni[uni.length-1] : uptoMK;
+  while(pool >= FEE){ mk = nextMK(mk); covered[mk]=true; uni.push(mk); pool -= FEE; }
+  var credit = pool;
   var owedPast = 0;
   obs.forEach(function(mk){ if(!covered[mk]) owedPast++; });
-  var advThrough = null;
-  if(advanceCount>0){
-    var last = obs.length? obs[obs.length-1] : uptoMK;
-    var mk = last;
-    for(i=0;i<advanceCount;i++) mk = nextMK(mk);
-    advThrough = mk;
-  }
+  var advanceCount = 0, advThrough = null;
+  uni.forEach(function(mk){ if(covered[mk] && cmpMK(mk, uptoMK)>0){ advanceCount++; advThrough=mk; } });
   return {covered:covered, credit:credit, advanceCount:advanceCount, advThrough:advThrough, owedPast:owedPast, obs:obs};
 }
 function isActiveIn(mem, mk){
@@ -475,18 +483,26 @@ function render(){
   }
 }
 
+function gridMonths(now){
+  var allMonths=[];
+  DB.members.forEach(function(m){
+    var mk=m.startMonth, guard=0;
+    while(cmpMK(mk,now)<=0 && guard<600){ if(allMonths.indexOf(mk)<0) allMonths.push(mk); mk=nextMK(mk); guard++; }
+  });
+  DB.payments.forEach(function(p){
+    var mk=p.month||(p.date||"").slice(0,7);
+    if(mk && cmpMK(mk,now)<=0 && allMonths.indexOf(mk)<0) allMonths.push(mk);
+  });
+  allMonths.sort();
+  return allMonths;
+}
 /* ---------- grid table ---------- */
 function renderTable(){
   var wrap=$("tableWrap"), grid=$("grid");
   if(state.view!=="table"){ wrap.style.display="none"; return; }
   wrap.style.display="";
   var now=curMK();
-  var allMonths=[];
-  DB.members.forEach(function(m){
-    var mk=m.startMonth, guard=0;
-    while(cmpMK(mk,now)<=0 && guard<600){ if(allMonths.indexOf(mk)<0) allMonths.push(mk); mk=nextMK(mk); guard++; }
-  });
-  allMonths.sort();
+  var allMonths=gridMonths(now);
   var html="<thead><tr><th>الاسم</th>";
   allMonths.forEach(function(mk){ var p=parseMK(mk); html+="<th>"+toAr(p.m)+"/"+p.y+"</th>"; });
   html+="<th>المجموع</th></tr></thead><tbody>";
@@ -501,16 +517,17 @@ function renderTable(){
     var paidN=0;
     html+='<tr><td class="nmcell"></td>';
     allMonths.forEach(function(mk){
-      if(!isActiveIn(m,mk)){
+      if(a.covered[mk]){ html+='<td class="c-ok">✓</td>'; paidN++; }
+      else if(!isActiveIn(m,mk)){
         html += (m.stopMonth && cmpMK(mk,m.stopMonth)>=0 && cmpMK(mk,m.startMonth)>=0) ? '<td class="c-off">موقوف</td>' : '<td class="c-na">—</td>';
-      }else if(a.covered[mk]){ html+='<td class="c-ok">✓</td>'; paidN++; }
+      }
       else html+='<td class="c-no">✗</td>';
     });
     html+='<td><b>'+paidN+'</b></td></tr>';
   });
   html+='<tr style="background:#f8f9f8;font-weight:700"><td>المجموع</td>';
   allMonths.forEach(function(mk){
-    var c=0; DB.members.forEach(function(m){ var a=analyze(m, mk); if(isActiveIn(m,mk)&&a.covered[mk]) c+=FEE; });
+    var c=0; DB.members.forEach(function(m){ var a=analyze(m, mk); if(a.covered[mk]) c+=FEE; });
     html+='<td>'+(c? c.toLocaleString("en-US") : '')+'</td>';
   });
   html+='<td></td></tr></tbody>';
@@ -603,7 +620,8 @@ $("btnAdd").addEventListener("click", function(){
 $("pSave").addEventListener("click", function(){
   var amt=Math.round(+$("pAmount").value||0);
   if(amt<=0){ toast("المبلغ غير صحيح"); return; }
-  var p={id:uid(), memberId:$("pMember").value, amount:amt, date:$("pDate").value||new Date().toISOString().slice(0,10), note:$("pNote").value.trim()};
+  var pmk=$("pMonth").value||state.month||curMK();
+  var p={id:uid(), memberId:$("pMember").value, amount:amt, date:$("pDate").value||new Date().toISOString().slice(0,10), month:pmk, note:$("pNote").value.trim()};
   wInsert("payments", rowP(p), function(){ DB.payments.push(p); }, function(){ closeModals(); toast("انحفظت الدفعة ✓"); });
 });
 
@@ -745,12 +763,7 @@ if(sb) sb.auth.onAuthStateChange(function(event){
 /* ---------- excel export ---------- */
 $("btnExcel").addEventListener("click", function(){
   var now=curMK();
-  var allMonths=[];
-  DB.members.forEach(function(m){
-    var mk=m.startMonth, guard=0;
-    while(cmpMK(mk,now)<=0 && guard<600){ if(allMonths.indexOf(mk)<0) allMonths.push(mk); mk=nextMK(mk); guard++; }
-  });
-  allMonths.sort();
+  var allMonths=gridMonths(now);
 
   var rows=[["الاسم","الحالة","عليه (شهور)","دافع مقدماً حتى","الرصيد"].concat(allMonths.map(mkLabel))];
   DB.members.forEach(function(m){
@@ -758,22 +771,23 @@ $("btnExcel").addEventListener("click", function(){
     var row=[m.name, m.stopMonth?("موقوف من "+mkLabel(m.stopMonth)):"فعّال",
       a.owedPast||"", a.advThrough?mkLabel(a.advThrough):"", a.credit||""];
     allMonths.forEach(function(mk){
-      if(!isActiveIn(m,mk)) row.push(m.stopMonth && cmpMK(mk,m.stopMonth)>=0 ? "موقوف":"—");
-      else row.push(a.covered[mk]?"✓":"✗");
+      if(a.covered[mk]) row.push("✓");
+      else if(!isActiveIn(m,mk)) row.push(m.stopMonth && cmpMK(mk,m.stopMonth)>=0 ? "موقوف":"—");
+      else row.push("✗");
     });
     rows.push(row);
   });
   var tot=["المجموع","","","",""];
   allMonths.forEach(function(mk){
-    var c=0; DB.members.forEach(function(m){ var a=analyze(m, mk); if(isActiveIn(m,mk)&&a.covered[mk]) c+=FEE; });
+    var c=0; DB.members.forEach(function(m){ var a=analyze(m, mk); if(a.covered[mk]) c+=FEE; });
     tot.push(c);
   });
   rows.push(tot);
 
-  var payRows=[["التاريخ","الاسم","المبلغ (د.ع)","ملاحظة"]];
+  var payRows=[["التاريخ","الاسم","عن شهر","المبلغ (د.ع)","ملاحظة"]];
   DB.payments.slice().sort(function(a,b){return a.date<b.date?-1:1;}).forEach(function(p){
     var m=DB.members.filter(function(x){return x.id===p.memberId;})[0];
-    payRows.push([p.date, m?m.name:"(محذوف)", p.amount, p.note||""]);
+    payRows.push([p.date, m?m.name:"(محذوف)", mkLabel(p.month||(p.date||"").slice(0,7)), p.amount, p.note||""]);
   });
 
   var fname="تقرير-كفالة-مشتركة-"+now;
@@ -781,7 +795,7 @@ $("btnExcel").addEventListener("click", function(){
     var wb=XLSX.utils.book_new();
     var ws1=XLSX.utils.aoa_to_sheet(rows); ws1["!cols"]=[{wch:22},{wch:14},{wch:12},{wch:16},{wch:10}].concat(allMonths.map(function(){return {wch:13};}));
     XLSX.utils.book_append_sheet(wb, ws1, "الأشهر");
-    var ws2=XLSX.utils.aoa_to_sheet(payRows); ws2["!cols"]=[{wch:12},{wch:22},{wch:12},{wch:30}];
+    var ws2=XLSX.utils.aoa_to_sheet(payRows); ws2["!cols"]=[{wch:12},{wch:22},{wch:14},{wch:12},{wch:30}];
     XLSX.utils.book_append_sheet(wb, ws2, "الدفعات");
     XLSX.writeFile(wb, fname+".xlsx");
     toast("نزل تقرير Excel ✓");
