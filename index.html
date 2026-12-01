@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<!-- v2 2026-12-02: payments pinned to the chosen month; loud offline writes -->
+<!-- v3 2026-12-02: payments pinned to the chosen month; loud offline writes -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -310,21 +310,21 @@ function remoteFetch(){
 function wFailErr(r, verb){ toast(verb+" ما انحفظ بالخادم: "+(r.error.message||"خطأ")); syncMsg("آخر تغيير ما انحفظ بالخادم"); }
 function wFailNet(){ toast("ماكو اتصال بالخادم — التغيير ما انحفظ، جرّب لما يرجع الاتصال"); syncMsg("ماكو اتصال بالخادم — آخر تغيير ما انحفظ"); }
 function wInsert(table, row, local, done){
-  if(!isAdmin || !sb) return;
+  if(!isAdmin || !sb){ if(isAdmin) wFailNet(); return; }
   sb.from(table).insert(row).then(function(r){
     if(r.error){ wFailErr(r,"الحفظ"); return; }
     local(); cache(); render(); done && done(); remoteFetch();
   }).catch(wFailNet);
 }
 function wUpdate(table, id, patch, local, done){
-  if(!isAdmin || !sb) return;
+  if(!isAdmin || !sb){ if(isAdmin) wFailNet(); return; }
   sb.from(table).update(patch).eq("id", id).then(function(r){
     if(r.error){ wFailErr(r,"الحفظ"); return; }
     local(); cache(); render(); done && done(); remoteFetch();
   }).catch(wFailNet);
 }
 function wDelete(table, id, local, done){
-  if(!isAdmin || !sb) return;
+  if(!isAdmin || !sb){ if(isAdmin) wFailNet(); return; }
   sb.from(table).delete().eq("id", id).then(function(r){
     if(r.error){ wFailErr(r,"الحذف"); return; }
     local(); cache(); render(); done && done(); remoteFetch();
