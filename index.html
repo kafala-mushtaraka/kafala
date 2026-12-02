@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<!-- v3 2026-12-02: payments pinned to the chosen month; loud offline writes -->
+<!-- v4 2026-12-02: payments pinned to the chosen month; loud offline writes -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -176,7 +176,7 @@
     <div class="hint">تسمى الدفعة تلقائياً «راتب شهر N / السنة» حسب الشهر اللي تختاره.</div>
     <label>المبلغ (د.ع)</label>
     <input id="pAmount" type="number" inputmode="numeric" value="5000" min="0" step="500">
-    <div class="hint">كل ٥٬٠٠٠ تغطي شهر. الزيادة تتوزع تلقائياً على الشهور السابقة المطلوبة ثم الشهور الجاية.</div>
+    <div class="hint">الدفعة تنحسب للشهر اللي تختاره فقط، بغض النظر عن التاريخ.</div>
     <label>التاريخ</label>
     <input id="pDate" type="date">
     <label>اسم الدفعة / ملاحظة</label>
@@ -355,14 +355,11 @@ function analyze(mem, uptoMK){
   var uni = obs.slice();
   Object.keys(paidByM).forEach(function(mk){ if(uni.indexOf(mk)<0) uni.push(mk); });
   uni.sort(cmpMK);
-  var covered = {}, pool = 0, i, mk;
+  var covered = {}, credit = 0, i, mk;
   for(i=0;i<uni.length;i++){
-    pool += paidByM[uni[i]]||0;
-    if(pool >= FEE){ covered[uni[i]]=true; pool -= FEE; }
+    var pd = paidByM[uni[i]]||0;
+    if(pd >= FEE){ covered[uni[i]]=true; credit += pd-FEE; }
   }
-  mk = uni.length? uni[uni.length-1] : uptoMK;
-  while(pool >= FEE){ mk = nextMK(mk); covered[mk]=true; uni.push(mk); pool -= FEE; }
-  var credit = pool;
   var owedPast = 0;
   obs.forEach(function(mk){ if(!covered[mk]) owedPast++; });
   var advanceCount = 0, advThrough = null;
@@ -475,8 +472,8 @@ function render(){
       var m=DB.members.filter(function(x){return x.id===p.memberId;})[0];
       var r=document.createElement("div");
       r.className="row";
-      r.innerHTML='<span><b></b> · '+fmt(p.amount)+(p.note?' · <span class="muted">'+esc(p.note)+'</span>':'')+'<br><span class="muted">'+p.date+'</span></span>'+
-        '<button class="btn-mini red" data-delpay="'+p.id+'">حذف</button>';
+      r.innerHTML='<span><b></b> · '+fmt(p.amount)+(p.note?' · <span class="muted">'+esc(p.note)+'</span>':'')+'<br><span class="muted">عن شهر '+esc(p.month||"")+' · تاريخ '+p.date+'</span></span>'+
+        '<span><button class="btn-mini" data-editpay="'+p.id+'">تعديل</button> <button class="btn-mini red" data-delpay="'+p.id+'">حذف</button></span>';
       r.querySelector("b").textContent=m?m.name:"(محذوف)";
       log.appendChild(r);
     });
@@ -596,7 +593,9 @@ function autoNote(force){
 }
 $("pMonth").addEventListener("change", function(){ autoNote(false); });
 
+var editPayId=null;
 function openPay(preselect){
+  editPayId=null; document.querySelector("#payModal h3").textContent="تسجيل دفعة";
   var sel=$("pMember"); sel.innerHTML="";
   var act=DB.members.filter(function(m){ return isActiveIn(m, curMK()); });
   if(!act.length){ toast("أضف اسماً أولاً"); return; }
@@ -617,10 +616,26 @@ $("btnAdd").addEventListener("click", function(){
   openModal("memModal");
 });
 
+function openEditPay(id){
+  var p=DB.payments.filter(function(x){return x.id===id;})[0]; if(!p) return;
+  var sel=$("pMember"); sel.innerHTML="";
+  DB.members.forEach(function(m){ var o=document.createElement("option"); o.value=m.id; o.textContent=m.name; sel.appendChild(o); });
+  sel.value=p.memberId;
+  $("pAmount").value=p.amount; $("pDate").value=p.date; $("pMonth").value=p.month||(p.date||"").slice(0,7);
+  $("pNote").value=p.note||""; lastAutoNote=p.note||"";
+  openModal("payModal");
+  editPayId=id; document.querySelector("#payModal h3").textContent="تعديل دفعة";
+}
 $("pSave").addEventListener("click", function(){
   var amt=Math.round(+$("pAmount").value||0);
   if(amt<=0){ toast("المبلغ غير صحيح"); return; }
   var pmk=$("pMonth").value||state.month||curMK();
+  if(editPayId){
+    var eid=editPayId, pe=DB.payments.filter(function(x){return x.id===eid;})[0];
+    var patch={member_id:$("pMember").value, amount:amt, date:$("pDate").value||pe.date, month:pmk, note:$("pNote").value.trim()};
+    wUpdate("payments", eid, patch, function(){ pe.memberId=patch.member_id; pe.amount=amt; pe.date=patch.date; pe.month=pmk; pe.note=patch.note; }, function(){ editPayId=null; closeModals(); toast("تعدّلت الدفعة ✓"); });
+    return;
+  }
   var p={id:uid(), memberId:$("pMember").value, amount:amt, date:$("pDate").value||new Date().toISOString().slice(0,10), month:pmk, note:$("pNote").value.trim()};
   wInsert("payments", rowP(p), function(){ DB.payments.push(p); }, function(){ closeModals(); toast("انحفظت الدفعة ✓"); });
 });
@@ -657,6 +672,7 @@ $("memberList").addEventListener("click", function(e){
 });
 $("payLog").addEventListener("click", function(e){
   var t=e.target;
+  if(t.hasAttribute("data-editpay")){ openEditPay(t.getAttribute("data-editpay")); return; }
   if(t.hasAttribute("data-delpay")){
     var id=t.getAttribute("data-delpay");
     if(confirm("حذف هاي الدفعة؟")){
