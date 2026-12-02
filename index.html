@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<!-- v4 2026-12-02: payments pinned to the chosen month; loud offline writes -->
+<!-- v5 2026-12-02: payments pinned to the chosen month; loud offline writes -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -97,11 +97,11 @@
 <body class="board">
 <header>
   <h1>🤲 كفالة مشتركة</h1>
-  <div class="sub">متابعة المساعدات الشهرية — ٥٬٠٠٠ د.ع لكل اسم</div>
+  <div class="sub">متابعة الدفعات — ٥٬٠٠٠ د.ع لكل اسم</div>
   <div class="monthnav">
-    <button id="prevM" aria-label="الشهر السابق">›</button>
+    <button id="prevM" aria-label="الدفعة السابقة">›</button>
     <div class="cur" id="curMonth"></div>
-    <button id="nextM" aria-label="الشهر التالي">‹</button>
+    <button id="nextM" aria-label="الدفعة التالية">‹</button>
   </div>
 </header>
 
@@ -115,34 +115,39 @@
   </div>
 
   <div class="cards">
-    <div class="card"><div class="lbl">المبلغ المجموع هذا الشهر</div><div class="val green" id="stCollected">0</div></div>
-    <div class="card"><div class="lbl">المبلغ المتبقي</div><div class="val red" id="stRemain">0</div></div>
+    <div class="card"><div class="lbl">المبلغ المجموع لهذه الدفعة</div><div class="val green" id="stCollected">0</div></div>
+    <div class="card" id="cardRemain" style="cursor:pointer"><div class="lbl">المبلغ المتبقي (اضغط للتفاصيل)</div><div class="val red" id="stRemain">0</div></div>
     <div class="card"><div class="lbl">دفعوا</div><div class="val green" id="stPaid">0</div></div>
     <div class="card"><div class="lbl">ما دفعوا</div><div class="val red" id="stUnpaid">0</div></div>
+    <div class="card" style="grid-column:1/-1"><div class="lbl">إجمالي المبالغ المستلمة منذ بداية الجمع</div><div class="val green" id="stTotal">0</div></div>
   </div>
 
   <div class="chips" id="chips">
     <button class="chip on" data-f="all">الكل</button>
     <button class="chip" data-f="paid">دفع ✓</button>
     <button class="chip" data-f="unpaid">ما دفع ✗</button>
-    <button class="chip" data-f="late">مطلوب لشهر سابق</button>
-    <button class="chip" data-f="adv">دافع مقدماً</button>
+    <button class="chip" data-f="late">مطلوب لدفعة سابقة</button>
     <button class="chip editonly" data-f="off">موقوف</button>
   </div>
 
   <input id="search" class="search" type="search" placeholder="🔍 ابحث عن اسم...">
 
   <div class="tabs">
-    <button id="tabList" class="on">قائمة الشهر</button>
-    <button id="tabGrid">جدول الأشهر (مثل الإكسل)</button>
+    <button id="tabList" class="on">قائمة الدفعة</button>
+    <button id="tabGrid">جدول الدفعات (مثل الإكسل)</button>
   </div>
 
   <div id="memberList"></div>
   <div class="tblwrap" id="tableWrap" style="display:none"><table class="grid" id="grid"></table></div>
 
   <div class="actions editonly">
-    <button class="btn btn-p" id="btnPay">+ تسجيل دفعة</button>
+    <button class="btn btn-p" id="btnRound">+ فتح دفعة جديدة</button>
+    <button class="btn btn-p" id="btnPay">+ تسجيل مبلغ</button>
     <button class="btn btn-s" id="btnAdd">+ إضافة اسم</button>
+  </div>
+  <div class="actions editonly" style="margin-top:-6px">
+    <button class="btn btn-s" id="btnRoundRen">تغيير اسم هذه الدفعة</button>
+    <button class="btn btn-s" id="btnRoundDel">حذف هذه الدفعة</button>
   </div>
 
   <section class="editonly">
@@ -168,23 +173,40 @@
 <!-- payment modal -->
 <div class="overlay" id="payModal">
   <div class="sheet">
-    <h3>تسجيل دفعة</h3>
+    <h3>تسجيل مبلغ</h3>
     <label>الاسم</label>
     <select id="pMember"></select>
-    <label>الدفعة عن شهر</label>
-    <input id="pMonth" type="month">
-    <div class="hint">تسمى الدفعة تلقائياً «راتب شهر N / السنة» حسب الشهر اللي تختاره.</div>
+    <label>الدفعة (العمود)</label>
+    <select id="pRound"></select>
     <label>المبلغ (د.ع)</label>
     <input id="pAmount" type="number" inputmode="numeric" value="5000" min="0" step="500">
-    <div class="hint">الدفعة تنحسب للشهر اللي تختاره فقط، بغض النظر عن التاريخ.</div>
-    <label>التاريخ</label>
-    <input id="pDate" type="date">
-    <label>اسم الدفعة / ملاحظة</label>
-    <input id="pNote" type="text" placeholder="راتب شهر ١٢ / ٢٠٢٦">
+    <div class="hint">المبلغ يُحسب للدفعة المختارة فقط، بغض النظر عن تاريخ الإدخال.</div>
     <div class="actions">
       <button class="btn btn-p" id="pSave">حفظ</button>
       <button class="btn btn-s" data-close>إلغاء</button>
     </div>
+  </div>
+</div>
+
+<!-- round modal -->
+<div class="overlay" id="rdModal">
+  <div class="sheet">
+    <h3 id="rdTitle">فتح دفعة جديدة</h3>
+    <label>اسم الدفعة (يظهر كعمود)</label>
+    <input id="rName" type="text" placeholder="مثال: راتب شهر ١٢">
+    <div class="actions">
+      <button class="btn btn-p" id="rdSave">حفظ</button>
+      <button class="btn btn-s" data-close>إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<!-- remaining details modal -->
+<div class="overlay" id="remModal">
+  <div class="sheet">
+    <h3 id="remTitle">تفاصيل المتبقي</h3>
+    <div id="remBody"></div>
+    <div class="actions"><button class="btn btn-s" data-close style="flex:1">إغلاق</button></div>
   </div>
 </div>
 
@@ -196,7 +218,7 @@
     <input id="mName" type="text" placeholder="الاسم الكامل">
     <label>رقم الهاتف (اختياري)</label>
     <input id="mPhone" type="tel" inputmode="tel" placeholder="07xx xxx xxxx">
-    <label>أول شهر يبدأ بيه</label>
+    <label>يبدأ من شهر (يُطالب بالدفعات المفتوحة من هذا الشهر)</label>
     <input id="mStart" type="month">
     <div class="actions">
       <button class="btn btn-p" id="mSave">حفظ</button>
@@ -259,7 +281,7 @@
 var SUPABASE_URL = "https://ekltcdtoyveriajmlwzs.supabase.co";
 var SUPABASE_ANON_KEY = "sb_publishable_hTNDgH10EaQFqVCYL-D2Ng_0mKgp-Y1";
 var FEE = 5000;
-var CACHE = "kafala_cache_v1";
+var CACHE = "kafala_cache_v2";
 
 var AR_MONTHS = ["كانون الثاني","شباط","آذار","نيسان","أيار","حزيران","تموز","آب","أيلول","تشرين الأول","تشرين الثاني","كانون الأول"];
 
@@ -278,27 +300,30 @@ function esc(s){ return (""+s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replac
 
 /* ---------- data layer ---------- */
 var sb = (typeof supabase !== "undefined") ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
-var DB = {members:[], payments:[]};
+var DB = {members:[], payments:[], rounds:[]};
 var isAdmin = false;
 
 function mapM(r){ return {id:r.id, name:r.name, phone:r.phone||"", startMonth:r.start_month, stopMonth:r.stop_month||null}; }
-function mapP(r){ return {id:r.id, memberId:r.member_id, amount:r.amount, date:r.date, month:r.month||(r.date||"").slice(0,7), note:r.note||""}; }
+function mapP(r){ return {id:r.id, memberId:r.member_id, amount:r.amount, date:r.date, roundId:r.round_id||null, note:r.note||""}; }
+function mapR(r){ return {id:r.id, name:r.name, seq:+r.seq||0, createdAt:r.created_at||new Date().toISOString()}; }
 function rowM(m){ return {id:m.id, name:m.name, phone:m.phone||"", start_month:m.startMonth, stop_month:m.stopMonth}; }
-function rowP(p){ return {id:p.id, member_id:p.memberId, amount:p.amount, date:p.date, month:p.month, note:p.note||""}; }
+function rowP(p){ return {id:p.id, member_id:p.memberId, amount:p.amount, date:p.date, round_id:p.roundId, note:p.note||""}; }
+function rowR(r){ return {id:r.id, name:r.name, seq:r.seq}; }
 
 function cache(){ try{ localStorage.setItem(CACHE, JSON.stringify(DB)); }catch(e){} }
 function loadCache(){
-  try{ var d=JSON.parse(localStorage.getItem(CACHE)); if(d && d.members) DB=d; }catch(e){}
+  try{ var d=JSON.parse(localStorage.getItem(CACHE)); if(d && d.members && d.rounds) DB=d; }catch(e){}
 }
 function syncMsg(t){ document.getElementById("syncbar").textContent=t||""; }
 
 function remoteFetch(){
   if(!sb) return Promise.reject(new Error("no client"));
   syncMsg("جاري التحديث...");
-  return Promise.all([sb.from("members").select("*"), sb.from("payments").select("*")]).then(function(rs){
+  return Promise.all([sb.from("members").select("*"), sb.from("payments").select("*"), sb.from("rounds").select("*")]).then(function(rs){
     if(rs[0].error) throw rs[0].error;
     if(rs[1].error) throw rs[1].error;
-    DB = {members: rs[0].data.map(mapM), payments: rs[1].data.map(mapP)};
+    if(rs[2].error) throw rs[2].error;
+    DB = {members: rs[0].data.map(mapM), payments: rs[1].data.map(mapP), rounds: rs[2].data.map(mapR)};
     cache(); render();
     syncMsg("آخر تحديث: "+new Date().toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"}));
   }).catch(function(){
@@ -332,82 +357,72 @@ function wDelete(table, id, local, done){
 }
 
 /* ---------- engine ---------- */
-function obligationMonths(mem, uptoMK){
-  var out=[], mk=mem.startMonth, guard=0;
-  while(cmpMK(mk, uptoMK)<=0 && guard<600){
-    if(!mem.stopMonth || cmpMK(mk, mem.stopMonth)<0) out.push(mk);
-    mk = nextMK(mk); guard++;
-  }
-  return out;
-}
-function totalPaid(mem){
-  var s=0; DB.payments.forEach(function(p){ if(p.memberId===mem.id) s+=p.amount; });
-  return s;
-}
-function analyze(mem, uptoMK){
-  var obs = obligationMonths(mem, uptoMK);
-  var paidByM = {};
-  DB.payments.forEach(function(p){
-    if(p.memberId!==mem.id) return;
-    var mk = p.month || (p.date||"").slice(0,7);
-    if(mk) paidByM[mk] = (paidByM[mk]||0) + p.amount;
-  });
-  var uni = obs.slice();
-  Object.keys(paidByM).forEach(function(mk){ if(uni.indexOf(mk)<0) uni.push(mk); });
-  uni.sort(cmpMK);
-  var covered = {}, credit = 0, i, mk;
-  for(i=0;i<uni.length;i++){
-    var pd = paidByM[uni[i]]||0;
-    if(pd >= FEE){ covered[uni[i]]=true; credit += pd-FEE; }
-  }
-  var owedPast = 0;
-  obs.forEach(function(mk){ if(!covered[mk]) owedPast++; });
-  var advanceCount = 0, advThrough = null;
-  uni.forEach(function(mk){ if(covered[mk] && cmpMK(mk, uptoMK)>0){ advanceCount++; advThrough=mk; } });
-  return {covered:covered, credit:credit, advanceCount:advanceCount, advThrough:advThrough, owedPast:owedPast, obs:obs};
-}
-function isActiveIn(mem, mk){
-  if(cmpMK(mk, mem.startMonth)<0) return false;
-  if(mem.stopMonth && cmpMK(mk, mem.stopMonth)>=0) return false;
+function sortedRounds(){ return DB.rounds.slice().sort(function(a,b){ return a.seq-b.seq || (a.createdAt<b.createdAt?-1:1); }); }
+function roundMonth(r){ var d=new Date(r.createdAt); if(isNaN(d)) return curMK(); return mkOf(d.getFullYear(), d.getMonth()+1); }
+function owes(m, r){
+  var rm=roundMonth(r);
+  if(cmpMK(rm, m.startMonth)<0) return false;
+  if(m.stopMonth && cmpMK(rm, m.stopMonth)>=0) return false;
   return true;
 }
-function memberStatus(mem, mk){
-  if(mem.stopMonth && cmpMK(mk, mem.stopMonth)>=0) return "off";
-  if(cmpMK(mk, mem.startMonth)<0) return "notyet";
-  var a = analyze(mem, mk);
-  if(a.covered[mk]) return "paid";
-  return "unpaid";
+function paidIn(m, rid){ var s=0; DB.payments.forEach(function(p){ if(p.memberId===m.id && p.roundId===rid) s+=p.amount; }); return s; }
+function roundTotal(rid){ var s=0; DB.payments.forEach(function(p){ if(p.roundId===rid) s+=p.amount; }); return s; }
+function totalPaid(mem){ var s=0; DB.payments.forEach(function(p){ if(p.memberId===mem.id) s+=p.amount; }); return s; }
+function grandTotal(){ var s=0; DB.payments.forEach(function(p){ s+=p.amount; }); return s; }
+function analyze(m){
+  var covered={}, owed=[], credit=0;
+  sortedRounds().forEach(function(r){
+    var pd=paidIn(m, r.id);
+    if(pd>=FEE){ covered[r.id]=true; credit+=pd-FEE; }
+    else if(owes(m, r)) owed.push({round:r, paid:pd, left:FEE-pd});
+  });
+  return {covered:covered, owed:owed, credit:credit};
 }
+function curRound(){
+  var rs=sortedRounds(); if(!rs.length) return null;
+  var f=rs.filter(function(r){ return r.id===state.roundId; })[0];
+  return f || rs[rs.length-1];
+}
+function roundById(id){ return DB.rounds.filter(function(r){return r.id===id;})[0]; }
+function memberStatus(m, r){
+  if(!r) return "notyet";
+  var rm=roundMonth(r);
+  if(m.stopMonth && cmpMK(rm, m.stopMonth)>=0 && paidIn(m,r.id)<FEE) return "off";
+  if(cmpMK(rm, m.startMonth)<0 && paidIn(m,r.id)<FEE) return "notyet";
+  return paidIn(m, r.id)>=FEE ? "paid" : "unpaid";
+}
+function owedBefore(m, r){ return analyze(m).owed.filter(function(o){ return o.round.seq<r.seq || (o.round.seq===r.seq && o.round.createdAt<r.createdAt); }); }
 
 /* ---------- render ---------- */
 var $ = function(id){ return document.getElementById(id); };
-var state = { month: curMK(), filter:"all", view:"list", search:"" };
+var state = { roundId:null, filter:"all", view:"list", search:"" };
 
 function render(){
-  var mk = state.month, now = curMK();
-  $("curMonth").textContent = mkLabel(mk) + (mk===now?" (الحالي)":"");
-
-  var actives = DB.members.filter(function(m){ return isActiveIn(m, mk); });
-  var expected = actives.length*FEE, collected=0, paidN=0, unpaidN=0;
-  actives.forEach(function(m){
-    var a = analyze(m, mk);
-    if(a.covered[mk]){ collected+=FEE; paidN++; } else unpaidN++;
-  });
+  var r=curRound(), rs=sortedRounds();
+  $("curMonth").textContent = r ? (r.name + (r.id===rs[rs.length-1].id ? " (الأحدث)" : "")) : "لا توجد دفعة مفتوحة";
+  $("stTotal").textContent = fmt(grandTotal());
+  var collected=0, remain=0, paidN=0, unpaidN=0;
+  if(r){
+    collected = roundTotal(r.id);
+    DB.members.forEach(function(m){
+      var st=memberStatus(m, r);
+      if(st==="paid") paidN++;
+      else if(st==="unpaid"){ unpaidN++; remain += Math.max(0, FEE-paidIn(m, r.id)); }
+    });
+  }
   $("stCollected").textContent = fmt(collected);
-  $("stRemain").textContent = fmt(Math.max(0, expected-collected));
+  $("stRemain").textContent = fmt(remain);
   $("stPaid").textContent = paidN;
   $("stUnpaid").textContent = unpaidN;
 
-  var counts={all:0,paid:0,unpaid:0,late:0,adv:0,off:0};
+  var counts={all:0,paid:0,unpaid:0,late:0,off:0};
   DB.members.forEach(function(m){
-    var st = memberStatus(m, mk);
-    var a = analyze(m, now);
+    var st = memberStatus(m, r);
     if(st==="off"){ counts.off++; counts.all++; return; }
     if(st==="notyet") return;
     counts.all++;
     if(st==="paid") counts.paid++; else counts.unpaid++;
-    if(a.owedPast>0) counts.late++;
-    if(a.advanceCount>0) counts.adv++;
+    if(r && owedBefore(m, r).length>0) counts.late++;
   });
   document.querySelectorAll("#chips .chip").forEach(function(c){
     var f=c.getAttribute("data-f");
@@ -420,39 +435,37 @@ function render(){
   var list = $("memberList"); list.innerHTML="";
   var rows = DB.members.filter(function(m){
     if(q && m.name.indexOf(q)<0) return false;
-    var st = memberStatus(m, mk);
-    var a = analyze(m, now);
+    var st = memberStatus(m, r);
     switch(state.filter){
       case "paid": return st==="paid";
       case "unpaid": return st==="unpaid";
-      case "late": return st!=="off" && st!=="notyet" && a.owedPast>0;
-      case "adv": return st!=="off" && a.advanceCount>0;
+      case "late": return r && st!=="off" && st!=="notyet" && owedBefore(m, r).length>0;
       case "off": return st==="off";
       default: return st!=="notyet";
     }
   });
   if(!rows.length){
-    list.innerHTML = '<div class="muted" style="text-align:center;padding:24px">لا توجد أسماء هنا.'+(DB.members.length? "" : (isAdmin? " ابدأ بإضافة اسم." : ""))+'</div>';
+    list.innerHTML = '<div class="muted" style="text-align:center;padding:24px">'+(r? "لا توجد أسماء هنا." : "ما فتحت دفعة بعد.")+(!DB.members.length && isAdmin? " ابدأ بإضافة اسم." : "")+(!r && isAdmin? " اضغط «فتح دفعة جديدة»." : "")+'</div>';
   }
   rows.forEach(function(m){
-    var st = memberStatus(m, mk);
-    var a = analyze(m, now);
+    var st = memberStatus(m, r);
     var badge="", detail="";
     if(st==="off"){ badge='<span class="badge b-off">موقوف</span>'; detail="توقف من "+mkLabel(m.stopMonth); }
     else if(st==="paid"){ badge='<span class="badge b-paid">دفع ✓</span>'; }
     else { badge='<span class="badge b-unpaid">ما دفع ✗</span>'; }
-    if(st!=="off"){
-      var parts=[];
-      if(a.owedPast>0) parts.push('<span class="badge b-late">عليه '+a.owedPast+(a.owedPast===1?" شهر":" شهور")+'</span>');
-      if(a.advanceCount>0) parts.push('<span class="badge b-adv">مسدد حتى '+mkLabel(a.advThrough)+'</span>');
-      if(a.credit>0) parts.push('<span class="muted">رصيد '+fmt(a.credit)+'</span>');
+    if(st!=="off" && r){
+      var parts=[], ob=owedBefore(m, r);
+      var pd=paidIn(m, r.id);
+      if(st==="unpaid" && pd>0) parts.push('<span class="muted">دفع جزء: '+fmt(pd)+'</span>');
+      if(ob.length>0) parts.push('<span class="badge b-late">عليه '+ob.length+(ob.length===1?" دفعة سابقة":" دفعات سابقة")+'</span>');
+      var cr=analyze(m).credit; if(cr>0) parts.push('<span class="muted">رصيد '+fmt(cr)+'</span>');
       detail = parts.join(" ");
     }
     var div=document.createElement("div");
     div.className="member";
     div.innerHTML='<div class="info" data-detail="'+m.id+'" style="cursor:pointer"><div class="nm"></div><div class="dt">'+detail+'</div></div>'+badge+
       '<span class="editonly" style="display:flex;gap:6px">'+
-      '<button class="btn-mini" data-pay="'+m.id+'">دفعة</button>'+
+      '<button class="btn-mini" data-pay="'+m.id+'">مبلغ</button>'+
       (st==="off"
         ? '<button class="btn-mini gray" data-resume="'+m.id+'">إرجاع</button>'
         : '<button class="btn-mini red" data-stop="'+m.id+'">إيقاف</button>')+
@@ -464,71 +477,93 @@ function render(){
   renderTable();
 
   var log=$("payLog");
-  var ps=DB.payments.slice().sort(function(a,b){ return a.date<b.date?1:(a.date>b.date?-1:1); }).slice(0,15);
-  if(!ps.length){ log.innerHTML='<div class="muted">لا توجد دفعات مسجلة بعد.</div>'; }
+  var ps=DB.payments.slice().sort(function(a,b){ return a.date<b.date?1:(a.date>b.date?-1:1); }).slice(0,20);
+  if(!ps.length){ log.innerHTML='<div class="muted">لا توجد مبالغ مسجلة بعد.</div>'; }
   else{
     log.innerHTML="";
     ps.forEach(function(p){
       var m=DB.members.filter(function(x){return x.id===p.memberId;})[0];
-      var r=document.createElement("div");
-      r.className="row";
-      r.innerHTML='<span><b></b> · '+fmt(p.amount)+(p.note?' · <span class="muted">'+esc(p.note)+'</span>':'')+'<br><span class="muted">عن شهر '+esc(p.month||"")+' · تاريخ '+p.date+'</span></span>'+
+      var rr=roundById(p.roundId);
+      var row=document.createElement("div");
+      row.className="row";
+      row.innerHTML='<span><b></b> · '+fmt(p.amount)+'<br><span class="muted">الدفعة: '+esc(rr?rr.name:"(بدون دفعة)")+' · أُدخلت '+esc(p.date)+'</span></span>'+
         '<span><button class="btn-mini" data-editpay="'+p.id+'">تعديل</button> <button class="btn-mini red" data-delpay="'+p.id+'">حذف</button></span>';
-      r.querySelector("b").textContent=m?m.name:"(محذوف)";
-      log.appendChild(r);
+      row.querySelector("b").textContent=m?m.name:"(محذوف)";
+      log.appendChild(row);
     });
   }
 }
 
-function gridMonths(now){
-  var allMonths=[];
-  DB.members.forEach(function(m){
-    var mk=m.startMonth, guard=0;
-    while(cmpMK(mk,now)<=0 && guard<600){ if(allMonths.indexOf(mk)<0) allMonths.push(mk); mk=nextMK(mk); guard++; }
-  });
-  DB.payments.forEach(function(p){
-    var mk=p.month||(p.date||"").slice(0,7);
-    if(mk && cmpMK(mk,now)<=0 && allMonths.indexOf(mk)<0) allMonths.push(mk);
-  });
-  allMonths.sort();
-  return allMonths;
+/* ---------- remaining details ---------- */
+function openRemaining(){
+  var r=curRound();
+  var html="";
+  if(!r){ html='<div class="muted">لا توجد دفعة مفتوحة.</div>'; $("remTitle").textContent="تفاصيل المتبقي"; }
+  else{
+    $("remTitle").textContent="المتبقي: "+r.name;
+    var unpaid=[], arrears=[], tu=0, ta=0;
+    DB.members.forEach(function(m){
+      var st=memberStatus(m, r);
+      if(st==="off"||st==="notyet") return;
+      if(st==="unpaid"){ var left=Math.max(0,FEE-paidIn(m,r.id)); unpaid.push({m:m,left:left}); tu+=left; }
+      var ob=owedBefore(m, r);
+      if(ob.length){ var sum=0; ob.forEach(function(o){ sum+=o.left; }); arrears.push({m:m,ob:ob,sum:sum}); ta+=sum; }
+    });
+    html+='<div class="k muted" style="margin-bottom:4px"><b>ما دفعوا لهذه الدفعة ('+unpaid.length+') — '+fmt(tu)+'</b></div>';
+    if(!unpaid.length) html+='<div class="muted">الكل دفع ✓</div>';
+    unpaid.forEach(function(u){ html+='<div class="dline"><span class="nmx"></span><span>'+fmt(u.left)+'</span></div>'; });
+    html+='<div class="k muted" style="margin:14px 0 4px"><b>مطلوب لدفعات سابقة ('+arrears.length+') — '+fmt(ta)+'</b></div>';
+    if(!arrears.length) html+='<div class="muted">لا يوجد مطلوب سابق.</div>';
+    arrears.forEach(function(a){ html+='<div class="dline"><span class="nmx"></span><span>'+fmt(a.sum)+'</span></div><div class="muted" style="margin:-4px 0 6px;font-size:12px"></div>'; });
+  }
+  $("remBody").innerHTML=html;
+  if(r){
+    var nm=$("remBody").querySelectorAll(".nmx"), idx=0;
+    var names=[];
+    DB.members.forEach(function(m){
+      var st=memberStatus(m, r); if(st==="off"||st==="notyet") return;
+      if(st==="unpaid") names.push({t:m.name});
+    });
+    var arr=[]; DB.members.forEach(function(m){ var st=memberStatus(m,r); if(st==="off"||st==="notyet") return; var ob=owedBefore(m,r); if(ob.length) arr.push({t:m.name, d:ob.map(function(o){return o.round.name;}).join("، ")}); });
+    names.forEach(function(n){ nm[idx++].textContent=n.t; });
+    var notes=$("remBody").querySelectorAll(".muted[style*='margin:-4px']");
+    arr.forEach(function(a,i){ nm[idx++].textContent=a.t; if(notes[i]) notes[i].textContent=a.d; });
+  }
+  openModal("remModal");
 }
+$("cardRemain").addEventListener("click", openRemaining);
+
 /* ---------- grid table ---------- */
 function renderTable(){
   var wrap=$("tableWrap"), grid=$("grid");
   if(state.view!=="table"){ wrap.style.display="none"; return; }
   wrap.style.display="";
-  var now=curMK();
-  var allMonths=gridMonths(now);
+  var rs=sortedRounds();
   var html="<thead><tr><th>الاسم</th>";
-  allMonths.forEach(function(mk){ var p=parseMK(mk); html+="<th>"+toAr(p.m)+"/"+p.y+"</th>"; });
+  rs.forEach(function(r){ html+="<th></th>"; });
   html+="<th>المجموع</th></tr></thead><tbody>";
   var q=state.search.trim();
   var rows=DB.members.filter(function(m){ return !q || m.name.indexOf(q)>=0; });
   if(!rows.length){
-    html+='<tr><td colspan="'+(allMonths.length+2)+'" class="muted" style="text-align:center;padding:18px">لا توجد أسماء</td></tr></tbody>';
+    html+='<tr><td colspan="'+(rs.length+2)+'" class="muted" style="text-align:center;padding:18px">لا توجد أسماء</td></tr></tbody>';
     grid.innerHTML=html; return;
   }
   rows.forEach(function(m){
-    var a=analyze(m, now);
-    var paidN=0;
+    var a=analyze(m), paidN=0;
     html+='<tr><td class="nmcell"></td>';
-    allMonths.forEach(function(mk){
-      if(a.covered[mk]){ html+='<td class="c-ok">✓</td>'; paidN++; }
-      else if(!isActiveIn(m,mk)){
-        html += (m.stopMonth && cmpMK(mk,m.stopMonth)>=0 && cmpMK(mk,m.startMonth)>=0) ? '<td class="c-off">موقوف</td>' : '<td class="c-na">—</td>';
-      }
+    rs.forEach(function(r){
+      if(a.covered[r.id]){ html+='<td class="c-ok">✓</td>'; paidN++; }
+      else if(!owes(m, r)) html+='<td class="c-na">—</td>';
       else html+='<td class="c-no">✗</td>';
     });
     html+='<td><b>'+paidN+'</b></td></tr>';
   });
   html+='<tr style="background:#f8f9f8;font-weight:700"><td>المجموع</td>';
-  allMonths.forEach(function(mk){
-    var c=0; DB.members.forEach(function(m){ var a=analyze(m, mk); if(a.covered[mk]) c+=FEE; });
-    html+='<td>'+(c? c.toLocaleString("en-US") : '')+'</td>';
-  });
-  html+='<td></td></tr></tbody>';
+  rs.forEach(function(r){ var c=roundTotal(r.id); html+='<td>'+(c? c.toLocaleString("en-US") : '')+'</td>'; });
+  html+='<td>'+(grandTotal()? grandTotal().toLocaleString("en-US") : '')+'</td></tr></tbody>';
   grid.innerHTML=html;
+  var ths=grid.querySelectorAll("thead th");
+  rs.forEach(function(r,i){ if(ths[i+1]) ths[i+1].textContent=r.name; });
   var cells=grid.querySelectorAll("tbody td.nmcell");
   for(var i=0;i<rows.length;i++){ if(cells[i]) cells[i].textContent=rows[i].name; }
 }
@@ -551,22 +586,21 @@ function openDetail(id){
   var m=DB.members.filter(function(x){return x.id===id;})[0];
   if(!m) return;
   detailId=id;
-  var now=curMK(), a=analyze(m, now);
-  var st=memberStatus(m, now);
-  var stTxt = st==="off" ? "موقوف من "+mkLabel(m.stopMonth) : (st==="paid" ? "دفع هذا الشهر ✓" : "ما دفع هذا الشهر ✗");
-  var html='<div class="dline"><span class="k">الحالة</span><span><b>'+stTxt+'</b></span></div>';
+  var r=curRound(), a=analyze(m);
+  var st=memberStatus(m, r);
+  var stTxt = st==="off" ? "موقوف من "+mkLabel(m.stopMonth) : (st==="paid" ? "دفع هذه الدفعة ✓" : "ما دفع هذه الدفعة ✗");
+  var html='<div class="dline"><span class="k">الحالة</span><span><b>'+esc(r?r.name+": ":"")+stTxt+'</b></span></div>';
   if(m.phone) html+='<div class="dline"><span class="k">الهاتف</span><span dir="ltr">'+esc(m.phone)+'</span></div>';
   html+='<div class="dline"><span class="k">يبدأ من</span><span>'+mkLabel(m.startMonth)+'</span></div>';
   html+='<div class="dline"><span class="k">مجموع المدفوعات</span><span><b>'+fmt(totalPaid(m))+'</b></span></div>';
-  if(a.advanceCount>0) html+='<div class="dline"><span class="k">دافع مقدماً</span><span class="badge b-adv">مسدد حتى '+mkLabel(a.advThrough)+'</span></div>';
   if(a.credit>0) html+='<div class="dline"><span class="k">رصيد زائد</span><span>'+fmt(a.credit)+'</span></div>';
-  var owed=a.obs.filter(function(mk){ return !a.covered[mk]; });
-  if(owed.length) html+='<div style="margin-top:10px"><div class="k muted" style="margin-bottom:4px">شهور مطلوبة ('+owed.length+')</div>'+owed.map(function(mk){return '<span class="chipm">'+mkLabel(mk)+'</span>';}).join("")+'</div>';
+  if(a.owed.length) html+='<div style="margin-top:10px"><div class="k muted" style="margin-bottom:4px">دفعات مطلوبة ('+a.owed.length+')</div>'+a.owed.map(function(o){return '<span class="chipm">'+esc(o.round.name)+'</span>';}).join("")+'</div>';
   var myPays=DB.payments.filter(function(p){return p.memberId===m.id;}).sort(function(x,y){return x.date<y.date?1:-1;});
   if(myPays.length){
-    html+='<div style="margin-top:12px"><div class="k muted" style="margin-bottom:4px">دفعاته ('+myPays.length+')</div>';
-    myPays.slice(0,10).forEach(function(p){
-      html+='<div class="dline"><span>'+fmt(p.amount)+(p.note?' · <span class="muted">'+esc(p.note)+'</span>':'')+'</span><span class="muted">'+p.date+'</span></div>';
+    html+='<div style="margin-top:12px"><div class="k muted" style="margin-bottom:4px">مبالغه ('+myPays.length+')</div>';
+    myPays.slice(0,12).forEach(function(p){
+      var rr=roundById(p.roundId);
+      html+='<div class="dline"><span>'+fmt(p.amount)+' · <span class="muted">'+esc(rr?rr.name:"(بدون دفعة)")+'</span></span><span class="muted">'+esc(p.date)+'</span></div>';
     });
     html+='</div>';
   }
@@ -582,62 +616,80 @@ function closeModals(){ document.querySelectorAll(".overlay").forEach(function(o
 document.querySelectorAll("[data-close]").forEach(function(b){ b.addEventListener("click", closeModals); });
 document.querySelectorAll(".overlay").forEach(function(o){ o.addEventListener("click", function(e){ if(e.target===o) closeModals(); }); });
 
-var lastAutoNote="";
-function autoNote(force){
-  var mk=$("pMonth").value;
-  if(!mk) return;
-  var p=parseMK(mk);
-  var auto="راتب شهر "+toAr(p.m)+" / "+toAr(p.y);
-  if(force || !$("pNote").value || $("pNote").value===lastAutoNote) $("pNote").value=auto;
-  lastAutoNote=auto;
-}
-$("pMonth").addEventListener("change", function(){ autoNote(false); });
-
 var editPayId=null;
+function fillRoundSelect(sel, pick){
+  sel.innerHTML="";
+  sortedRounds().forEach(function(r){ var o=document.createElement("option"); o.value=r.id; o.textContent=r.name; sel.appendChild(o); });
+  if(pick) sel.value=pick;
+}
 function openPay(preselect){
-  editPayId=null; document.querySelector("#payModal h3").textContent="تسجيل دفعة";
+  editPayId=null; document.querySelector("#payModal h3").textContent="تسجيل مبلغ";
+  var r=curRound();
+  if(!r){ toast("افتح دفعة جديدة أولاً"); return; }
   var sel=$("pMember"); sel.innerHTML="";
-  var act=DB.members.filter(function(m){ return isActiveIn(m, curMK()); });
+  var act=DB.members.filter(function(m){ return owes(m, r) || memberStatus(m,r)!=="off"; });
   if(!act.length){ toast("أضف اسماً أولاً"); return; }
   act.forEach(function(m){ var o=document.createElement("option"); o.value=m.id; o.textContent=m.name; sel.appendChild(o); });
   if(preselect) sel.value=preselect;
+  fillRoundSelect($("pRound"), r.id);
   $("pAmount").value=FEE;
-  $("pDate").value=new Date().toISOString().slice(0,10);
-  $("pMonth").value=state.month;
-  $("pNote").value=""; lastAutoNote="";
-  autoNote(true);
   openModal("payModal");
 }
-
 $("btnPay").addEventListener("click", function(){ openPay(); });
 $("btnAdd").addEventListener("click", function(){
   $("mName").value=""; $("mPhone").value="";
   $("mStart").value=curMK();
   openModal("memModal");
 });
-
 function openEditPay(id){
   var p=DB.payments.filter(function(x){return x.id===id;})[0]; if(!p) return;
   var sel=$("pMember"); sel.innerHTML="";
   DB.members.forEach(function(m){ var o=document.createElement("option"); o.value=m.id; o.textContent=m.name; sel.appendChild(o); });
   sel.value=p.memberId;
-  $("pAmount").value=p.amount; $("pDate").value=p.date; $("pMonth").value=p.month||(p.date||"").slice(0,7);
-  $("pNote").value=p.note||""; lastAutoNote=p.note||"";
+  fillRoundSelect($("pRound"), p.roundId);
+  $("pAmount").value=p.amount;
   openModal("payModal");
-  editPayId=id; document.querySelector("#payModal h3").textContent="تعديل دفعة";
+  editPayId=id; document.querySelector("#payModal h3").textContent="تعديل مبلغ";
 }
+function todayISO(){ var d=new Date(); return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); }
 $("pSave").addEventListener("click", function(){
   var amt=Math.round(+$("pAmount").value||0);
   if(amt<=0){ toast("المبلغ غير صحيح"); return; }
-  var pmk=$("pMonth").value||state.month||curMK();
+  var rid=$("pRound").value;
+  if(!rid){ toast("اختر الدفعة"); return; }
+  var rr=roundById(rid);
   if(editPayId){
     var eid=editPayId, pe=DB.payments.filter(function(x){return x.id===eid;})[0];
-    var patch={member_id:$("pMember").value, amount:amt, date:$("pDate").value||pe.date, month:pmk, note:$("pNote").value.trim()};
-    wUpdate("payments", eid, patch, function(){ pe.memberId=patch.member_id; pe.amount=amt; pe.date=patch.date; pe.month=pmk; pe.note=patch.note; }, function(){ editPayId=null; closeModals(); toast("تعدّلت الدفعة ✓"); });
+    var patch={member_id:$("pMember").value, amount:amt, round_id:rid, note:rr?rr.name:""};
+    wUpdate("payments", eid, patch, function(){ pe.memberId=patch.member_id; pe.amount=amt; pe.roundId=rid; pe.note=patch.note; }, function(){ editPayId=null; closeModals(); toast("تعدّل المبلغ ✓"); });
     return;
   }
-  var p={id:uid(), memberId:$("pMember").value, amount:amt, date:$("pDate").value||new Date().toISOString().slice(0,10), month:pmk, note:$("pNote").value.trim()};
-  wInsert("payments", rowP(p), function(){ DB.payments.push(p); }, function(){ closeModals(); toast("انحفظت الدفعة ✓"); });
+  var p={id:uid(), memberId:$("pMember").value, amount:amt, date:todayISO(), roundId:rid, note:rr?rr.name:""};
+  wInsert("payments", rowP(p), function(){ DB.payments.push(p); }, function(){ closeModals(); toast("انحفظ المبلغ ✓"); });
+});
+
+/* rounds: open / rename / delete */
+var rdMode="new";
+$("btnRound").addEventListener("click", function(){ rdMode="new"; $("rdTitle").textContent="فتح دفعة جديدة"; $("rName").value=""; openModal("rdModal"); });
+$("btnRoundRen").addEventListener("click", function(){ var r=curRound(); if(!r){ toast("لا توجد دفعة"); return; } rdMode="ren"; $("rdTitle").textContent="تغيير اسم الدفعة"; $("rName").value=r.name; openModal("rdModal"); });
+$("rdSave").addEventListener("click", function(){
+  var nm=$("rName").value.trim();
+  if(!nm){ toast("اكتب اسم الدفعة"); return; }
+  if(rdMode==="ren"){
+    var r=curRound(); if(!r) return;
+    wUpdate("rounds", r.id, {name:nm}, function(){ r.name=nm; }, function(){ closeModals(); toast("تغيّر الاسم ✓"); });
+    return;
+  }
+  var mx=0; DB.rounds.forEach(function(x){ if(x.seq>mx) mx=x.seq; });
+  var nr={id:uid(), name:nm, seq:mx+1, createdAt:new Date().toISOString()};
+  wInsert("rounds", rowR(nr), function(){ DB.rounds.push(nr); state.roundId=nr.id; }, function(){ closeModals(); toast("انفتحت دفعة «"+nm+"» ✓"); });
+});
+$("btnRoundDel").addEventListener("click", function(){
+  var r=curRound(); if(!r){ toast("لا توجد دفعة"); return; }
+  if(roundTotal(r.id)>0){ toast("هذي الدفعة فيها مبالغ مسجلة. احذف المبالغ أو عدّلها أولاً."); return; }
+  if(confirm("حذف الدفعة «"+r.name+"»؟ (فارغة، ما فيها مبالغ)")){
+    wDelete("rounds", r.id, function(){ DB.rounds=DB.rounds.filter(function(x){return x.id!==r.id;}); state.roundId=null; }, function(){ toast("انحذفت الدفعة"); });
+  }
 });
 
 $("mSave").addEventListener("click", function(){
@@ -684,8 +736,8 @@ $("payLog").addEventListener("click", function(e){
 });
 
 /* month nav */
-$("prevM").addEventListener("click", function(){ state.month=prevMK(state.month); render(); });
-$("nextM").addEventListener("click", function(){ state.month=nextMK(state.month); render(); });
+$("prevM").addEventListener("click", function(){ var rs=sortedRounds(), r=curRound(); if(!r) return; var i=rs.indexOf(r); if(i>0){ state.roundId=rs[i-1].id; render(); } });
+$("nextM").addEventListener("click", function(){ var rs=sortedRounds(), r=curRound(); if(!r) return; var i=rs.indexOf(r); if(i<rs.length-1){ state.roundId=rs[i+1].id; render(); } });
 
 /* chips */
 document.querySelectorAll("#chips .chip").forEach(function(c){
@@ -778,41 +830,32 @@ if(sb) sb.auth.onAuthStateChange(function(event){
 
 /* ---------- excel export ---------- */
 $("btnExcel").addEventListener("click", function(){
-  var now=curMK();
-  var allMonths=gridMonths(now);
-
-  var rows=[["الاسم","الحالة","عليه (شهور)","دافع مقدماً حتى","الرصيد"].concat(allMonths.map(mkLabel))];
+  var now=curMK(), rs=sortedRounds();
+  var rows=[["الاسم","الحالة","مجموع المدفوع","عليه (دفعات)"].concat(rs.map(function(r){return r.name;}))];
   DB.members.forEach(function(m){
-    var a=analyze(m, now);
-    var row=[m.name, m.stopMonth?("موقوف من "+mkLabel(m.stopMonth)):"فعّال",
-      a.owedPast||"", a.advThrough?mkLabel(a.advThrough):"", a.credit||""];
-    allMonths.forEach(function(mk){
-      if(a.covered[mk]) row.push("✓");
-      else if(!isActiveIn(m,mk)) row.push(m.stopMonth && cmpMK(mk,m.stopMonth)>=0 ? "موقوف":"—");
-      else row.push("✗");
-    });
+    var a=analyze(m);
+    var row=[m.name, m.stopMonth?("موقوف من "+mkLabel(m.stopMonth)):"فعّال", totalPaid(m), a.owed.length||""];
+    rs.forEach(function(r){ row.push(a.covered[r.id] ? "✓" : (!owes(m,r) ? "—" : "✗")); });
     rows.push(row);
   });
-  var tot=["المجموع","","","",""];
-  allMonths.forEach(function(mk){
-    var c=0; DB.members.forEach(function(m){ var a=analyze(m, mk); if(a.covered[mk]) c+=FEE; });
-    tot.push(c);
-  });
+  var tot=["المجموع","",grandTotal(),""];
+  rs.forEach(function(r){ tot.push(roundTotal(r.id)); });
   rows.push(tot);
 
-  var payRows=[["التاريخ","الاسم","عن شهر","المبلغ (د.ع)","ملاحظة"]];
+  var payRows=[["تاريخ الإدخال","الاسم","الدفعة","المبلغ (د.ع)"]];
   DB.payments.slice().sort(function(a,b){return a.date<b.date?-1:1;}).forEach(function(p){
     var m=DB.members.filter(function(x){return x.id===p.memberId;})[0];
-    payRows.push([p.date, m?m.name:"(محذوف)", mkLabel(p.month||(p.date||"").slice(0,7)), p.amount, p.note||""]);
+    var rr=roundById(p.roundId);
+    payRows.push([p.date, m?m.name:"(محذوف)", rr?rr.name:"(بدون دفعة)", p.amount]);
   });
 
   var fname="تقرير-كفالة-مشتركة-"+now;
   if(typeof XLSX!=="undefined"){
     var wb=XLSX.utils.book_new();
-    var ws1=XLSX.utils.aoa_to_sheet(rows); ws1["!cols"]=[{wch:22},{wch:14},{wch:12},{wch:16},{wch:10}].concat(allMonths.map(function(){return {wch:13};}));
-    XLSX.utils.book_append_sheet(wb, ws1, "الأشهر");
-    var ws2=XLSX.utils.aoa_to_sheet(payRows); ws2["!cols"]=[{wch:12},{wch:22},{wch:14},{wch:12},{wch:30}];
-    XLSX.utils.book_append_sheet(wb, ws2, "الدفعات");
+    var ws1=XLSX.utils.aoa_to_sheet(rows); ws1["!cols"]=[{wch:22},{wch:14},{wch:14},{wch:12}].concat(rs.map(function(){return {wch:16};}));
+    XLSX.utils.book_append_sheet(wb, ws1, "الدفعات");
+    var ws2=XLSX.utils.aoa_to_sheet(payRows); ws2["!cols"]=[{wch:14},{wch:22},{wch:18},{wch:12}];
+    XLSX.utils.book_append_sheet(wb, ws2, "المبالغ");
     XLSX.writeFile(wb, fname+".xlsx");
     toast("نزل تقرير Excel ✓");
   }else{
@@ -837,13 +880,16 @@ $("restoreFile").addEventListener("change", function(e){
   r.onload=function(){
     try{
       var d=JSON.parse(r.result);
-      if(!(d && Array.isArray(d.members) && Array.isArray(d.payments))){ toast("الملف غير صالح"); return; }
+      if(!(d && Array.isArray(d.members) && Array.isArray(d.payments) && Array.isArray(d.rounds))){ toast("الملف غير صالح (نسخة قديمة)"); return; }
       if(!isAdmin || !sb){ toast("الاسترجاع يحتاج دخول المدير"); return; }
-      Promise.all([
-        sb.from("members").upsert(d.members.map(rowM)),
-        sb.from("payments").upsert(d.payments.map(rowP))
-      ]).then(function(rs){
-        if(rs[0].error||rs[1].error){ toast("صار خطأ بالرفع"); return; }
+      sb.from("rounds").upsert(d.rounds.map(rowR)).then(function(r0){
+        if(r0.error) return [r0,r0,r0];
+        return sb.from("members").upsert(d.members.map(rowM)).then(function(r1){
+          if(r1.error) return [r1,r1,r1];
+          return sb.from("payments").upsert(d.payments.map(rowP)).then(function(r2){ return [r0,r1,r2]; });
+        });
+      }).then(function(rs){
+        if(rs[0].error||rs[1].error||rs[2].error){ toast("صار خطأ بالرفع"); return; }
         DB=d; cache(); render(); toast("انرجعت النسخة وانرفعت للخادم ✓");
       });
     }catch(err){ toast("الملف غير صالح"); }
